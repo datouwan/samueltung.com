@@ -7,7 +7,32 @@
 //   POST /api/ai-omr/status   Authorization: Bearer <TRAIN_PUSH_TOKEN>
 //   GET  /api/ai-omr/status   behind the site password (the Worker gates it before we get here)
 
+//   DELETE /api/ai-omr/status  behind the site password; body {section: "decisions" | "next", text}: the owner
+//                              removes an item on the page (2026-11-19 「讓我在上面可以直接移除已經不需要的項目」).
+//                              The removed texts are kept in TRAIN_KV and filtered out of every later snapshot;
+//   POST /api/ai-omr/status?dismissed=1 (bearer) gives them to status_push.py, which takes them out of
+//                              docs/status.json on the owner's PC.
+
 const KEY = "ai-omr-status";
+const DISMISSED_KEY = "ai-omr-status-dismissed";
+const SECTIONS = ["decisions", "next"];
+const KEEP_DAYS = 60;
+const KEEP_MAX = 300;
+
+async function dismissed(env) {
+  try { return JSON.parse((await env.TRAIN_KV.get(DISMISSED_KEY)) || "[]"); } catch { return []; }
+}
+
+function without(state, gone) {
+  const curated = state && state.curated;
+  if (!curated || !gone.length) return state;
+  const out = { ...curated };
+  for (const section of SECTIONS) {
+    const drop = new Set(gone.filter((g) => g.section === section).map((g) => g.text));
+    if (Array.isArray(out[section]) && drop.size) out[section] = out[section].filter((t) => !drop.has(t));
+  }
+  return { ...state, curated: out };
+}
 const MAX_BYTES = 512 * 1024;
 export const STATUS_API = "/api/ai-omr/status";
 
@@ -20,6 +45,11 @@ export async function handleAiOmrStatusApi(request, env) {
     if (!env.TRAIN_PUSH_TOKEN || token !== env.TRAIN_PUSH_TOKEN) {
       return new Response("unauthorized", { status: 401 });
     }
+    if (url.searchParams.get("dismissed")) {
+      return new Response(JSON.stringify(await dismissed(env)), {
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
     const body = await request.text();
     if (body.length > MAX_BYTES) return new Response("too large", { status: 413 });
     let state;
@@ -29,8 +59,30 @@ export async function handleAiOmrStatusApi(request, env) {
   }
 
   if (request.method === "GET") {
-    const stored = await env.TRAIN_KV.get(KEY);
+    let stored = await env.TRAIN_KV.get(KEY);
+    if (stored) {
+      try {
+        const snap = JSON.parse(stored);
+        stored = JSON.stringify({ ...snap, state: without(snap.state, await dismissed(env)) });
+      } catch { /* serve the snapshot as it is */ }
+    }
     return new Response(stored || JSON.stringify({ pushed_at: null, state: null }), {
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
+  if (request.method === "DELETE") {
+    let body;
+    try { body = await request.json(); } catch { return new Response("not json", { status: 400 }); }
+    const section = body && body.section, text = body && body.text;
+    if (!SECTIONS.includes(section) || typeof text !== "string" || !text || text.length > 8000) {
+      return new Response("bad item", { status: 400 });
+    }
+    const cutoff = Date.now() - KEEP_DAYS * 86400 * 1000;
+    let list = (await dismissed(env)).filter((g) => Date.parse(g.at) > cutoff && !(g.section === section && g.text === text));
+    list.push({ section, text, at: new Date().toISOString() });
+    list = list.slice(-KEEP_MAX);
+    await env.TRAIN_KV.put(DISMISSED_KEY, JSON.stringify(list));
+    return new Response(JSON.stringify({ ok: true, dismissed: list.length }), {
       headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
     });
   }

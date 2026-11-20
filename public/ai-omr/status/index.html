@@ -39,6 +39,9 @@ ul{margin:0;padding-left:20px}li{margin:3px 0}
 .timeline div{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
 .timeline div:last-child{border-bottom:0}.timeline b{color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
 .decision{padding:10px 12px;border-left:4px solid var(--warn);background:var(--warn-soft);border-radius:8px;margin:8px 0}
+button.rm{margin-left:8px;padding:1px 8px;font:inherit;font-size:12px;line-height:1.6;color:inherit;opacity:.55;background:transparent;border:1px solid currentColor;border-radius:999px;cursor:pointer;white-space:nowrap}
+button.rm:hover,button.rm.sure{opacity:1}
+button.rm.sure{color:#b42318;font-weight:600}
 .empty{color:var(--muted)}
 a{color:var(--accent)}
 .foot{color:var(--muted);font-size:.78rem;margin-top:26px}
@@ -111,6 +114,20 @@ function ago(iso){ if(!iso) return "从未"; const s=(Date.now()-Date.parse(iso)
 function when(iso){ if(!iso) return ""; const d=new Date(iso); return d.toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}); }
 const PROBE_NAMES={live3:"live3（10 页）",live4:"live4（12 页新谱）",live2:"live2（2 页）"};
 
+// the owner removes an item that is settled or no longer needed (two presses; the text goes to the server, which
+// keeps it out of later snapshots, and the next push takes it out of the project's status file)
+const ITEMS={decisions:[],next:[]};
+const rm=(section,i)=>` <button class="rm" data-s="${section}" data-i="${i}" title="这一项不需要了">移除</button>`;
+document.addEventListener("click",async ev=>{
+  const b=ev.target.closest("button.rm"); if(!b) return;
+  if(!b.dataset.sure){ b.dataset.sure="1"; b.textContent="确定移除？"; b.classList.add("sure");
+    setTimeout(()=>{ if(b.isConnected){ delete b.dataset.sure; b.textContent="移除"; b.classList.remove("sure"); } },5000); return; }
+  const text=ITEMS[b.dataset.s][+b.dataset.i]; b.disabled=true; b.textContent="移除中…";
+  try{ const r=await fetch("/api/ai-omr/status",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({section:b.dataset.s,text})});
+    if(!r.ok) throw new Error(r.status); await load(); }
+  catch(e){ b.disabled=false; b.textContent="没移除成功，再按一次"; }
+});
+
 function render(w){
   const s=w.state; if(!s){ $("meta").textContent="还没有资料推上来。"; return; }
   const c=s.curated||{};
@@ -121,7 +138,8 @@ function render(w){
   $("phase").textContent=c.phase?("目前阶段："+c.phase):"";
 
   const dec=c.decisions||[];
-  $("decisions").innerHTML=dec.length?dec.map(d=>`<div class="decision">${esc(d)}</div>`).join(""):`<p class="empty">目前没有。</p>`;
+  $("decisions").innerHTML=dec.length?dec.map((d,i)=>`<div class="decision">${esc(d)}${rm("decisions",i)}</div>`).join(""):`<p class="empty">目前没有。</p>`;
+  ITEMS.decisions=dec; ITEMS.next=c.next||[];
   $("decisions-sec").style.display=dec.length?"":"none";
 
   const wk=c.working||{};
@@ -170,7 +188,7 @@ function render(w){
     :`<tr><td class="empty">还没有修谱纪录。</td></tr>`;
 
   $("weak").innerHTML=(c.weaknesses||[]).map(x=>`<li>${esc(x)}</li>`).join("");
-  $("next").innerHTML=(c.next||[]).map(x=>`<li>${esc(x)}</li>`).join("");
+  $("next").innerHTML=(c.next||[]).map((x,i)=>`<li>${esc(x)}${rm("next",i)}</li>`).join("");
 
   const sp=s.spend||{};
   if(sp.budget){ const used=sp.month+(sp.committed||0), p=Math.min(100,Math.round(100*used/sp.budget));
