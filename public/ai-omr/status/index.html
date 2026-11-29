@@ -39,6 +39,20 @@ ul{margin:0;padding-left:20px}li{margin:3px 0}
 .timeline div{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
 .timeline div:last-child{border-bottom:0}.timeline b{color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
 .decision{padding:10px 12px;border-left:4px solid var(--warn);background:var(--warn-soft);border-radius:8px;margin:8px 0}
+.decision .q{white-space:pre-wrap}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+button.act{padding:9px 16px;font:inherit;font-weight:700;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-height:42px}
+button.act.yes{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+button.act.sure{outline:3px solid var(--warn)}
+button.act:disabled{opacity:.5}
+.other-box{display:none;margin-top:10px}.other-box.open{display:block}
+.other-box textarea{width:100%;min-height:84px;font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.ans{margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--accent-soft);font-weight:600}
+.ans small{font-weight:400;color:var(--muted)}
+.need h2{font-size:1.25rem}.need{border-width:2px;border-color:var(--warn)}
+.need.clear{border-color:var(--accent)}
+.rule{color:var(--muted);font-size:.8rem;margin:10px 0 0}
+.label{color:var(--muted);font-size:.78rem;font-weight:700;letter-spacing:.04em;margin:22px 0 -4px}
 button.rm{margin-left:8px;padding:1px 8px;font:inherit;font-size:12px;line-height:1.6;color:inherit;opacity:.55;background:transparent;border:1px solid currentColor;border-radius:999px;cursor:pointer;white-space:nowrap}
 button.rm:hover,button.rm.sure{opacity:1}
 button.rm.sure{color:#b42318;font-weight:600}
@@ -53,10 +67,22 @@ a{color:var(--accent)}
   <h1>AI-OMR 开发状态</h1>
   <div class="meta" id="meta">加载中…</div>
 </header>
+<section id="decisions-sec" class="need"><h2>需要你处理的事</h2><p class="sub" id="need-sub"></p><div id="decisions"></div>
+<p class="rule">按钮适用于一般的项目决定。超过预算上限的花费、永久删除、对外发布、帐号或系统设定，Claude 仍会在对话里再跟你确认一次。按下后最多 10 分钟送到你电脑上的 Claude；Claude 没在运行时会等到它回来。</p></section>
+
+<div class="label">现在的状况</div>
 <div class="headline" id="headline"></div>
 <div class="phase" id="phase"></div>
 
-<section id="decisions-sec"><h2>等你决定的事</h2><div id="decisions"></div></section>
+<section>
+  <h2>现在在跑什么</h2>
+  <div id="running"></div>
+  <p class="sub" style="margin:14px 0 4px">云端花费（本月）</p><div id="spend"></div>
+</section>
+
+<section><h2>接下来</h2><ul id="next"></ul></section>
+
+<div class="label">细节和历史</div>
 
 <section>
   <h2>读谱准确度</h2>
@@ -75,11 +101,6 @@ a{color:var(--accent)}
   <p class="sub" style="margin-top:10px"><a href="/ai-omr/status/ipad/">→ 在这台设备上测试我们模型的速度（iPad／手机／电脑）</a></p>
 </section>
 
-<section>
-  <h2>现在在跑什么</h2>
-  <div id="running"></div>
-</section>
-
 <div class="grid2">
   <section>
     <h2>修正编辑器</h2>
@@ -94,12 +115,7 @@ a{color:var(--accent)}
   </section>
 </div>
 
-<div class="grid2">
-  <section><h2>已知弱点</h2><ul id="weak"></ul></section>
-  <section><h2>接下来</h2><ul id="next"></ul></section>
-</div>
-
-<section><h2>云端花费（本月）</h2><div id="spend"></div></section>
+<section><h2>已知弱点</h2><ul id="weak"></ul></section>
 
 <section><h2>最近的进展</h2><div class="timeline" id="milestones"></div></section>
 
@@ -128,7 +144,39 @@ document.addEventListener("click",async ev=>{
   catch(e){ b.disabled=false; b.textContent="没移除成功，再按一次"; }
 });
 
-function render(w){
+// the owner answers a waiting item: 照建议做 / 不做 / 我有别的想法 (two presses; stored by the server, fetched by the next
+// push from the owner's PC and handed to the Claude session there)
+let ANSWERS=[]; const REDO=new Set();  // items whose answer the owner is changing
+const CHOICE={yes:"照建议做",no:"不做",other:"我有别的想法"};
+async function answer(text,choice,note,b){
+  b.disabled=true;
+  try{ const r=await fetch("/api/ai-omr/status",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({text,choice,note})});
+    if(!r.ok) throw new Error(r.status); REDO.delete(text);
+    const ta=b.closest(".decision")?.querySelector("textarea"); if(ta) ta.value="";
+    await load(); }
+  catch(e){ b.disabled=false; b.textContent="没送出成功，再按一次"; }
+}
+document.addEventListener("click",ev=>{
+  const b=ev.target.closest("button.act"); if(!b) return;
+  const card=b.closest(".decision"), text=ITEMS.decisions[+card.dataset.i], c=b.dataset.c;
+  if(c==="redo"){ REDO.add(text); render(LAST); return; }
+  if(c==="other"){ card.querySelector(".other-box").classList.add("open"); card.querySelector("textarea").focus(); return; }
+  if(c==="send"){ const note=card.querySelector("textarea").value.trim(); if(!note){ card.querySelector("textarea").focus(); return; }
+    answer(text,"other",note,b); return; }
+  if(!b.dataset.sure){ b.dataset.sure="1"; b.dataset.label=b.textContent; b.textContent="确定「"+b.textContent+"」？"; b.classList.add("sure");
+    setTimeout(()=>{ if(b.isConnected&&!b.disabled){ delete b.dataset.sure; b.textContent=b.dataset.label; b.classList.remove("sure"); } },5000); return; }
+  answer(text,c,"",b);
+});
+function card(d,i){
+  const a=REDO.has(d)?null:ANSWERS.find(x=>x.text===d);
+  const body=a?`<div class="ans">你的回答：${esc(CHOICE[a.choice]||a.choice)}${a.note?"——"+esc(a.note):""} <small>· ${esc(when(a.at))} · ${a.seen?"Claude 已收到":"等 Claude 收到"}</small>
+      <button class="act" data-c="redo" style="margin-left:8px;min-height:0;padding:2px 10px;font-weight:400">改回答</button></div>`
+    :`<div class="acts"><button class="act yes" data-c="yes">照建议做</button><button class="act" data-c="no">不做</button><button class="act" data-c="other">我有别的想法</button>${rm("decisions",i)}</div>
+      <div class="other-box"><textarea placeholder="写下你的想法或问题…"></textarea><div class="acts"><button class="act yes" data-c="send">送出</button></div></div>`;
+  return `<div class="decision" data-i="${i}"><div class="q">${esc(d)}</div>${body}</div>`;
+}
+let LAST=null;
+function render(w){ LAST=w;
   const s=w.state; if(!s){ $("meta").textContent="还没有资料推上来。"; return; }
   const c=s.curated||{};
   const age=(Date.now()-Date.parse(w.pushed_at))/1000;
@@ -138,9 +186,13 @@ function render(w){
   $("phase").textContent=c.phase?("目前阶段："+c.phase):"";
 
   const dec=c.decisions||[];
-  $("decisions").innerHTML=dec.length?dec.map((d,i)=>`<div class="decision">${esc(d)}${rm("decisions",i)}</div>`).join(""):`<p class="empty">目前没有。</p>`;
+  if(document.activeElement&&document.activeElement.tagName==="TEXTAREA"&&document.activeElement.value) return;  // do not wipe a note being typed
+  ANSWERS=(w.answers||[]);
+  const open=dec.filter(d=>REDO.has(d)||!ANSWERS.some(a=>a.text===d)).length;
+  $("decisions").innerHTML=dec.length?dec.map(card).join(""):"";
+  $("need-sub").textContent=dec.length?(open?`${open} 件等你回答`+(dec.length>open?`，${dec.length-open} 件已回答、等 Claude 处理`:"")+"。最重要的排在最上面。":`都回答了，等 Claude 处理。`):"现在没有需要你处理的事。";
+  $("decisions-sec").classList.toggle("clear",!open);
   ITEMS.decisions=dec; ITEMS.next=c.next||[];
-  $("decisions-sec").style.display=dec.length?"":"none";
 
   const wk=c.working||{};
   $("working").innerHTML=`现用读法：<b>${esc(wk.label||wk.read||"")}</b>（${esc(wk.since||"")} 起）· 记录检查点：${esc(wk.record||"")}`;

@@ -13,7 +13,18 @@
 //   POST /api/ai-omr/status?dismissed=1 (bearer) gives them to status_push.py, which takes them out of
 //                              docs/status.json on the owner's PC.
 
+//   PUT /api/ai-omr/status     behind the site password; body {text, choice: "yes" | "no" | "other", note}: the owner
+//                              answers an item of 需要你处理的事 (2026-11-22 「整合到狀態頁」). Answers are kept in
+//                              TRAIN_KV, shown back by GET (answers: [...]) and handed to status_push.py by
+//   POST /api/ai-omr/status?answers=1 (bearer), which also marks them as seen by the owner's PC.
+
 const KEY = "ai-omr-status";
+const ANSWERS_KEY = "ai-omr-status-answers";
+const CHOICES = ["yes", "no", "other"];
+
+async function answers(env) {
+  try { return JSON.parse((await env.TRAIN_KV.get(ANSWERS_KEY)) || "[]"); } catch { return []; }
+}
 const DISMISSED_KEY = "ai-omr-status-dismissed";
 const SECTIONS = ["decisions", "next"];
 const KEEP_DAYS = 60;
@@ -45,6 +56,15 @@ export async function handleAiOmrStatusApi(request, env) {
     if (!env.TRAIN_PUSH_TOKEN || token !== env.TRAIN_PUSH_TOKEN) {
       return new Response("unauthorized", { status: 401 });
     }
+    if (url.searchParams.get("answers")) {
+      const list = await answers(env);
+      if (list.some((a) => !a.seen)) {
+        await env.TRAIN_KV.put(ANSWERS_KEY, JSON.stringify(list.map((a) => ({ ...a, seen: true }))));
+      }
+      return new Response(JSON.stringify(list), {
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
     if (url.searchParams.get("dismissed")) {
       return new Response(JSON.stringify(await dismissed(env)), {
         headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
@@ -63,10 +83,27 @@ export async function handleAiOmrStatusApi(request, env) {
     if (stored) {
       try {
         const snap = JSON.parse(stored);
-        stored = JSON.stringify({ ...snap, state: without(snap.state, await dismissed(env)) });
+        stored = JSON.stringify({ ...snap, state: without(snap.state, await dismissed(env)), answers: await answers(env) });
       } catch { /* serve the snapshot as it is */ }
     }
     return new Response(stored || JSON.stringify({ pushed_at: null, state: null }), {
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
+  if (request.method === "PUT") {
+    let body;
+    try { body = await request.json(); } catch { return new Response("not json", { status: 400 }); }
+    const text = body && body.text, choice = body && body.choice;
+    const note = typeof (body && body.note) === "string" ? body.note.slice(0, 4000) : "";
+    if (typeof text !== "string" || !text || text.length > 8000 || !CHOICES.includes(choice) || (choice === "other" && !note.trim())) {
+      return new Response("bad answer", { status: 400 });
+    }
+    const cutoff = Date.now() - KEEP_DAYS * 86400 * 1000;
+    let list = (await answers(env)).filter((a) => Date.parse(a.at) > cutoff && a.text !== text);
+    list.push({ text, choice, note, at: new Date().toISOString(), seen: false });
+    list = list.slice(-KEEP_MAX);
+    await env.TRAIN_KV.put(ANSWERS_KEY, JSON.stringify(list));
+    return new Response(JSON.stringify({ ok: true }), {
       headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
     });
   }
