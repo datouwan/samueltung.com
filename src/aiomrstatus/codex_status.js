@@ -27,28 +27,34 @@ export async function codexPage(request, env) {
   if (!["GET","HEAD"].includes(request.method)) return reply(405);
   const items = JSON.parse(await env.TRAIN_KV.get(key) || "[]");
   const time = new Intl.DateTimeFormat("en-US", {dateStyle:"medium",timeStyle:"short",timeZone:"America/Los_Angeles"});
-  const rows = items.map((item,i) => `<article>
-    <div class="stamp">${i===0?"Latest · ":""}${time.format(new Date(item.date))} PT</div>
-    <h2>${encode(item.title)}</h2>
+  const rows = items.map((item,i) => `<details>
+    <summary><span>
+    <span class="stamp">${i===0?"Latest · ":""}${time.format(new Date(item.date))} PT</span>
+    <strong>${encode(item.title)}</strong></span></summary>
+    <section>
     <p>${encode(item.result)}</p>
-    <h3>Verification</h3><p>${encode(item.checks)}</p>
-    <aside><h3>${i?"Planned at the time":"Next check"}</h3>${encode(item.next)}</aside>
-  </article>`).join("");
+    <h2>Verification</h2><p>${encode(item.checks)}</p>
+    <aside><h2>${i?"Planned at the time":"Next check"}</h2>${encode(item.next)}</aside>
+  </section></details>`).join("");
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Codex progress · AI OMR</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f8f7f2;color:#192f34;font:17px/1.55 system-ui}
-main{width:min(100% - 40px,760px);margin:0 auto;padding:36px 0 80px}
-nav{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #becbc7;padding-bottom:18px}
-a,.stamp,h3{color:#08665c}nav,.stamp,h3{font-size:14px;font-weight:650}
-h1,h2{font:normal clamp(40px,8vw,66px)/1.08 Georgia,serif;letter-spacing:-.035em;margin:40px 0 14px}
-h2{font-size:clamp(28px,5vw,38px);margin:12px 0 18px}
-article{padding:30px 0;border-top:1px solid #becbc7}
-article:first-of-type{border-top:3px solid #08665c;margin-top:32px}
-h3{margin:0 0 4px}p{margin:0 0 20px}aside{padding:16px 20px;background:#e5efea;border-left:3px solid #08665c}
+*{box-sizing:border-box}body{margin:0;background:#f8f7f2;color:#192f34;font:16px/1.5 system-ui}
+main{width:min(100% - 36px,740px);margin:auto;padding:24px 0 60px}
+nav{display:flex;justify-content:space-between;align-items:center}
+a,.stamp,h2,summary::after{color:#08665c}nav,h2{font-size:14px}
+h1{font:normal clamp(32px,6vw,46px)/1.1 Georgia,serif;letter-spacing:-.03em;margin:26px 0 20px}
+details{border-bottom:1px solid #becbc7}details:first-of-type{border-top:2px solid #08665c}
+summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 0;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font:24px/1 system-ui}details[open] summary::after{content:"−"}
+summary:hover strong,summary:focus-visible strong{color:#08665c}
+.stamp{display:block;font-size:12px;margin-bottom:2px;font-variant-numeric:tabular-nums}
+section{font-size:15px;padding:0 0 16px}h2{margin:0 0 3px}p{margin:0 0 12px}
+aside{padding:10px 14px;background:#e5efea;border-left:3px solid #08665c}
 </style><main><nav><strong>AI OMR</strong><a href="/ai-omr/status/">Claude status ↗</a></nav>
-<h1>Codex progress</h1><p>Recognition, editing and playback milestones. Review flags indicate where to check the score. They don’t measure accuracy.</p>
+<h1>Codex progress</h1>
 ${rows || "<p>Waiting for the first verified milestone.</p>"}</main></html>`, {
     headers: {...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"}
