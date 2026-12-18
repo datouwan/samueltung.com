@@ -11,6 +11,7 @@
 // Feature code lives in src/worldcup/. Add future features as sibling modules
 // and route them here.
 
+import { codexPage, codexPush } from "./aiomrstatus/codex_status.js";
 import { handleWorldCupApi } from "./worldcup/api.js";
 import { handleTrainMonApi } from "./trainmon/api.js";
 import { handleAiOmrStatusApi, STATUS_API } from "./aiomrstatus/api.js";
@@ -168,6 +169,13 @@ export default {
       const to = new URL(url);
       to.pathname = "/worldcup";
       return Response.redirect(to.toString(), 301);
+    }
+
+    if (url.pathname === "/api/ai-omr/codex-status") {
+      return codexPush(request, env);
+    }
+    if (["/ai-omr/codex-status", "/ai-omr/codex-status/"].includes(url.pathname)) {
+      return checkAuth(request, env) || codexPage(request, env);
     }
 
     // The status pusher authenticates with its bearer token, not the site password.
