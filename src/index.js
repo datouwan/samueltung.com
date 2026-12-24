@@ -11,6 +11,7 @@
 // Feature code lives in src/worldcup/. Add future features as sibling modules
 // and route them here.
 
+import { agentPage, agentFeed, agentPush } from "./aiomrstatus/codex_agent.js";
 import { codexPage, codexPush } from "./aiomrstatus/codex_status.js";
 import { handleWorldCupApi } from "./worldcup/api.js";
 import { handleTrainMonApi } from "./trainmon/api.js";
@@ -169,6 +170,14 @@ export default {
       const to = new URL(url);
       to.pathname = "/worldcup";
       return Response.redirect(to.toString(), 301);
+    }
+
+    if (url.pathname === "/api/ai-omr/agent" && request.method === "POST") {
+      return agentPush(request, env);
+    }
+    if (["/ai-omr/agent", "/ai-omr/agent/", "/ai-omr/agent/feed"].includes(url.pathname)) {
+      return checkAuth(request, env) || (url.pathname.endsWith("/feed")
+        ? agentFeed(request, env) : agentPage(request));
     }
 
     if (url.pathname === "/api/ai-omr/codex-status") {
