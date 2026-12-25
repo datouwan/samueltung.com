@@ -71,7 +71,7 @@ summary{display:grid;align-items:center;grid-template-columns:150px 190px 1fr au
 summary::-webkit-details-marker{display:none}summary:after{content:'+';color:var(--teal);font-size:20px}details[open] summary:after{content:'−'}
 details p{padding:0 4px 14px;max-width:850px} #empty{padding:26px 0}
 @media(max-width:820px){#team,.cols{grid-template-columns:1fr}#team:before{display:none}#team{padding-top:0}#team .node:first-child:before{display:none}.map{padding:16px}#root{max-width:none}summary{grid-template-columns:1fr auto auto;gap:5px}summary span{grid-row:2;grid-column:1/4}summary:after{grid-column:3;grid-row:1}main{padding-top:22px}.brand{font-size:19px}.cols{gap:12px}}
-#network{position:relative;display:grid;grid-template-columns:28% 1fr 29%;align-items:center;margin:18px 0}
+#motion{font-size:13px;min-height:44px}#network{position:relative;display:grid;grid-template-columns:28% 1fr 29%;align-items:center;margin:18px 0}
 #team,#links{display:grid;gap:14px;z-index:1}
 #team{grid-column:3}
 #links{grid-column:2;justify-items:center;pointer-events:none}
@@ -127,7 +127,7 @@ summary strong{font-size:14px}
 <p id="empty" hidden>No assignments reported yet.</p>
 <div id="board" hidden>
 <section class="map" aria-label="Command flow">
-<div class="row"><h2>Command flow</h2><button id="live">Latest</button></div>
+<div class="row"><h2>Command flow</h2><div class="tools"><button id="motion">Pause motion</button><button id="live">Latest</button></div></div>
 <div id="network"><svg id="paths" aria-hidden="true"></svg><div id="root"></div><div id="links"></div><div id="team"></div></div>
 <div id="transport"><button id="play">Replay</button><button id="back" aria-label="Previous event">‹</button><input type="range" id="seek" min="0" value="0" aria-label="History position"><button id="next" aria-label="Next event">›</button><output id="count"></output></div>
 <div class="row caption"><span id="when"></span><select id="filter" aria-label="Filter history by agent"></select></div>
@@ -158,7 +158,11 @@ function node(id,alias,state,i){
  return b;
 }
 const ns="http://www.w3.org/2000/svg";
-function paths(animate=false){
+const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+let motionEnabled=true;
+function paths(animate=true){
+ $("motion").disabled=reduced.matches;
+ $("motion").textContent=reduced.matches?"Motion off":motionEnabled?"Pause motion":"Resume motion";
  const svg=$("paths"),box=svg.getBoundingClientRect(),root=$("root").getBoundingClientRect();
  svg.replaceChildren();
  if(!box.width)return;
@@ -170,16 +174,16 @@ function paths(animate=false){
   path.setAttribute("d",["M",x,y,"C",mid,y,x,cy,mid,cy,"L",end,cy].join(" "));
   if(active)path.classList.add("active");
   svg.append(path);
-  if(!active||!animate||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  if(!animate||!motionEnabled||reduced.matches||document.hidden)return;
+  if(!active&&!(following&&edge.dataset.busy==="true"))return;
   const dot=document.createElementNS(ns,"circle"),move=document.createElementNS(ns,"animateMotion");
   dot.setAttribute("r",5);move.setAttribute("path",path.getAttribute("d"));
-  move.setAttribute("dur","1.45s");move.setAttribute("begin","indefinite");
+  move.setAttribute("dur","1.8s");move.setAttribute("repeatCount","indefinite");move.setAttribute("begin","indefinite");
   if(edge.dataset.reverse==="true"){
     move.setAttribute("keyPoints","1;0");move.setAttribute("keyTimes","0;1");move.setAttribute("calcMode","linear");
   }
   dot.append(move);svg.append(dot);move.beginElement();
-  move.onend=()=>dot.remove();
-  setTimeout(()=>dot.remove(),1600);
+
  });
 }
 function draw(animate=true){
@@ -202,6 +206,7 @@ function draw(animate=true){
     const brief=parts.at(-1);
     edge.append(el("span",brief));
   }
+  edge.dataset.busy=String(status==="Assigned"||status==="Working");
   edge.dataset.reverse=String(!!reverse);edge.disabled=i<0;
   if(r){edge.title=r[4];edge.setAttribute("aria-label",route(r)+" · "+action+" · "+r[4]);edge.onclick=()=>jump(i)}
   const holder=el("div","");holder.append(edge);$("links").append(holder);
@@ -264,7 +269,7 @@ $("play").onclick=()=>{
  draw();$("play").textContent="Pause";
  timer=setInterval(()=>{
   const list=entries(),i=list.indexOf(cursor);
-  if(i<0||i===list.length-1){pause();return}
+  if(i<0||i===list.length-1){pause();paths();return}
   cursor=list[i+1];draw()
  },3200);
 };
@@ -276,10 +281,15 @@ $("live").onclick=()=>{pause();following=true;$("filter").value="";historyList()
 let lastSize="";
 new ResizeObserver(()=>{
  const dim=$("network").getBoundingClientRect(),size=dim.width+"x"+dim.height;
- if(lastSize&&lastSize!==size)paths(false);
+ if(lastSize&&lastSize!==size)paths();
  lastSize=size;
 }).observe($("network"));
-document.addEventListener("visibilitychange",()=>{if(document.hidden)pause();else refresh()});
+$("motion").onclick=()=>{motionEnabled=!motionEnabled;paths()};
+reduced.addEventListener("change",()=>paths());
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden)pause();
+ else{paths();refresh()}
+});
 async function refresh(){
  if($("refresh").disabled)return;
  $("refresh").disabled=true;
@@ -296,7 +306,7 @@ async function refresh(){
     if(rows.some(r=>r[1]===prev))filter.value=prev;
     cursor=following?rows.length-1:rows.findIndex(r=>JSON.stringify(r)===saved);
     if(cursor<0){pause();cursor=entries().at(-1)}
-    $("board").hidden=false;historyList();if(following)followBatch(first);else draw(false);
+    $("board").hidden=false;historyList();if(following)followBatch(first);else draw();
   }
   $("board").hidden=!rows.length;$("empty").hidden=!!rows.length;
   $("sync").textContent=(rows.length?"Last report "+stamp(rows.at(-1)[0])+" · ":"")+"Published reports · Updates every 30 seconds";
