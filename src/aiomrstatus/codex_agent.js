@@ -12,7 +12,7 @@ const states = ["Assigned","Working","Review","Verified","Blocked","Paused"];
 function valid(rows) {
   const isText = v => typeof v === "string" && v.trim() && v.length <= 500;
   return Array.isArray(rows) && rows.length > 0 &&
-    rows.every((r,i)=>Array.isArray(r) && r.length===7 && r.every(isText) &&
+    rows.every((r,i)=>Array.isArray(r) && (r.length===7||r.length===8) && r.every(isText) &&
       /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(r[0]) && Number.isFinite(Date.parse(r[0])) &&
       (!i || rows[i-1][0]<=r[0]) && states.includes(r[3]) && /^[A-Za-z]{2,20}$/.test(r[1])) &&
     rows.some(r=>r[1]==="Master");
@@ -131,6 +131,14 @@ summary strong{font-size:14px}
  .node,#links>div{height:58px}
  .node{padding-block:3px;gap:0}
 }
+.node .tier{white-space:normal;line-height:15px;flex-shrink:0;font-size:12px;color:var(--teal);font-weight:600}
+@media(max-width:650px){
+ #network{grid-template-columns:27% minmax(0,1fr) 38%}
+ .node{padding-inline:3px}
+ .node small,.node .tier{font-size:10px;line-height:1.08}
+ .node,#links>div{height:74px}
+ .edge span{max-width:18vw}
+}
 </style>
 <header><nav><div class="brand"><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="#86ded2" stroke-width="3" stroke-linecap="round"><path d="M3 15v5M9 9v16M15 4v23M21 8v14M27 12v4"/></svg>Spiccato Studio</div><a href="/ai-omr/codex-status">OMR milestones ↗</a></nav></header>
 <main>
@@ -164,7 +172,9 @@ function route(r){
 function node(id,alias,state,i){
  const b=el("button","","node");
  b.append(el("strong",id),el("small",alias+" · "+state));
- b.setAttribute("aria-label",id+" "+alias+" "+state);
+ const tier=id==="Record"?"":rows[i]?.[7];
+ if(tier)b.append(el("small",tier,"tier"));
+ b.setAttribute("aria-label",[id,alias,state,tier].filter(Boolean).join(" "));
  b.setAttribute("aria-pressed",String(i===cursor));
  b.disabled=i<0;b.onclick=()=>jump(i);
  return b;
@@ -238,7 +248,7 @@ function draw(animate=true){
  for(const [label,text] of [[state==="Verified"?"Validation":"Report",detail],["Next step",next]]){
   const block=el("div","");block.append(el("div",label,"label"),el("p",text));cols.append(block);
  }
- $("detail").replaceChildren(el("div",route(current)+" · "+alias,"label"),top,cols);
+ $("detail").replaceChildren(el("div",route(current)+" · "+alias+(current[7]?" · "+current[7]:""),"label"),top,cols);
  markCurrent();
 }
 let arrival=null;
@@ -278,7 +288,7 @@ function historyList(){
   item.dataset.key=JSON.stringify(r.slice(0,5));item.dataset.index=i;item.open=open.has(item.dataset.key);
   s.append(el("time",stamp(date)),el("strong",route(r)),el("span",title));
   const show=el("button","Show in graph");show.onclick=()=>{jump(i);$("live").focus()};
-  item.append(s,el("p",state+" · "+detail),el("p","Next — "+next,"muted"),show);
+  item.append(s,el("p",[alias,r[7]].filter(Boolean).join(" · "),"muted"),el("p",state+" · "+detail),el("p","Next — "+next,"muted"),show);
   s.onclick=()=>{if(!item.open)jump(i)};
   history.append(item);
  }
