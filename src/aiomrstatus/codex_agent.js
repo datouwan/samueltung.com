@@ -123,6 +123,14 @@ summary strong{font-size:14px}
  .edge span{font-size:10px;max-width:22vw}
  .node small{white-space:normal;line-height:1.35}
 }
+#roster{display:block;color:var(--teal);font-weight:600}
+@media(max-height:850px){
+ main{padding-top:14px}#sync{margin:4px 0 12px}
+ .map{padding-block:12px}#network{margin:10px 0}
+ #team,#links{gap:7px}
+ .node,#links>div{height:58px}
+ .node{padding-block:3px;gap:0}
+}
 </style>
 <header><nav><div class="brand"><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="#86ded2" stroke-width="3" stroke-linecap="round"><path d="M3 15v5M9 9v16M15 4v23M21 8v14M27 12v4"/></svg>Spiccato Studio</div><a href="/ai-omr/codex-status">OMR milestones ↗</a></nav></header>
 <main>
@@ -131,7 +139,7 @@ summary strong{font-size:14px}
 <p id="empty" hidden>No assignments reported yet.</p>
 <div id="board" hidden>
 <section class="map" aria-label="Command flow">
-<div class="row"><h2>Command flow</h2><div class="tools"><button id="motion">Pause motion</button><button id="live">Latest</button></div></div>
+<div class="row"><div><h2>Command flow</h2><small id="roster"></small></div><div class="tools"><button id="motion">Pause motion</button><button id="live">Latest</button></div></div>
 <div id="network"><svg id="paths" aria-hidden="true"></svg><div id="root"></div><div id="links"></div><div id="team"></div></div>
 <div id="transport"><button id="play">Replay</button><button id="back" aria-label="Previous event">‹</button><input type="range" id="seek" min="0" value="0" aria-label="History position"><button id="next" aria-label="Next event">›</button><output id="count"></output></div>
 <div class="row caption"><span id="when"></span><select id="filter" aria-label="Filter history by agent"></select></div>
@@ -195,6 +203,7 @@ function draw(animate=true){
  const current=rows[cursor], [date,id,alias,state,title,detail,next]=current;
  const seen=new Map(rows.slice(0,cursor+1).map((r,i)=>[r[1],i]));
  const people=[...new Set(rows.map(r=>r[1]))].filter(k=>k!=="Master");
+ $("roster").textContent=people.length+" agent"+(people.length===1?"":"s")+" + Master";
  const master=seen.get("Master")??-1;
  $("root").replaceChildren(node("Master","Lead",master<0?"Ready":rows[master][3],master));
  $("team").replaceChildren();$("links").replaceChildren();
