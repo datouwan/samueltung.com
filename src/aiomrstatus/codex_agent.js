@@ -11,7 +11,7 @@ const send = (body, status=200, type="text/plain") => new Response(body, {
 const states = ["Assigned","Working","Review","Verified","Blocked","Paused"];
 function valid(rows) {
   const isText = v => typeof v === "string" && v.trim() && v.length <= 500;
-  return Array.isArray(rows) && rows.length > 0 && rows.length <= 120 &&
+  return Array.isArray(rows) && rows.length > 0 &&
     rows.every((r,i)=>Array.isArray(r) && r.length===7 && r.every(isText) &&
       /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(r[0]) && Number.isFinite(Date.parse(r[0])) &&
       (!i || rows[i-1][0]<=r[0]) && states.includes(r[3]) && /^[A-Za-z]{2,20}$/.test(r[1])) &&
@@ -19,8 +19,12 @@ function valid(rows) {
 }
 export async function agentPush(req,env) {
   if(!env.TRAIN_PUSH_TOKEN || req.headers.get("Authorization")!=="Bearer "+env.TRAIN_PUSH_TOKEN) return send("Denied",401);
-  const body = await req.text();
-  if(body.length>65000) return send("Too large",413);
+  // Bound the snapshot in bytes, never truncate older events.
+  const maxBytes=8*1024*1024;
+  if(Number(req.headers.get("Content-Length"))>maxBytes) return send("Too large",413);
+  const bytes=await req.arrayBuffer();
+  if(bytes.byteLength>maxBytes) return send("Too large",413);
+  const body=new TextDecoder().decode(bytes);
   let rows;
   try { rows=JSON.parse(body); } catch { return send("Invalid JSON",400); }
   if(!valid(rows)) return send("Invalid event",400);
@@ -134,7 +138,7 @@ summary strong{font-size:14px}
 </section>
 <section id="detail" aria-live="polite"></section>
 <div class="row log"><h2>Activity</h2><small>Select an event to show its path</small></div>
-<section id="history"></section></div></main>
+<section id="history"></section><button id="older" hidden>Show older events</button></div></main>
 <script>
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls="")=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
@@ -226,12 +230,12 @@ function draw(animate=true){
   const block=el("div","");block.append(el("div",label,"label"),el("p",text));cols.append(block);
  }
  $("detail").replaceChildren(el("div",route(current)+" · "+alias,"label"),top,cols);
- for(const item of $("history").children)item.classList.toggle("current",Number(item.dataset.index)===cursor);
+ markCurrent();
 }
 let arrival=null;
 function followBatch(first){
  clearInterval(arrival);
- cursor=first;draw();
+ cursor=rows.length-first>10?rows.length-1:first;draw();
  if(cursor<rows.length-1)arrival=setInterval(()=>{
   if(!following||cursor>=rows.length-1){clearInterval(arrival);return}
   cursor++;draw();
@@ -247,10 +251,19 @@ function jump(i){
  if(!entries().includes(i)){$("filter").value="";historyList()}
  cursor=i;draw();
 }
+const batchSize=50;
+let visible=batchSize;
+$("older").onclick=()=>{visible+=batchSize;historyList();markCurrent()};
+function markCurrent(){
+ for(const item of $("history").children)item.classList.toggle("current",Number(item.dataset.index)===cursor);
+}
 function historyList(){
  const history=$("history"),open=new Set([...history.querySelectorAll("details[open]")].map(n=>n.dataset.key));
  history.replaceChildren();
- for(const i of entries().reverse()){
+ const ids=entries().reverse();
+ $("older").hidden=ids.length<=visible;
+ $("older").textContent="Show older events ("+Math.max(0,ids.length-visible)+" remaining)";
+ for(const i of ids.slice(0,visible)){
   const r=rows[i],[date,id,alias,state,title,detail,next]=r;
   const item=el("details",""),s=el("summary","");
   item.dataset.key=JSON.stringify(r.slice(0,5));item.dataset.index=i;item.open=open.has(item.dataset.key);
@@ -299,6 +312,7 @@ async function refresh(){
   const data=await res.json();
   if(data.length && JSON.stringify(rows)!==JSON.stringify(data)){
     const saved=JSON.stringify(rows[cursor]);
+    if(visible>batchSize)visible+=Math.max(0,data.length-rows.length);
     const first=rows.length&&data.length>rows.length&&rows.every((r,i)=>JSON.stringify(r)===JSON.stringify(data[i]))?cursor+1:data.length-1;
     rows=data;
     const filter=$("filter"),prev=filter.value;
