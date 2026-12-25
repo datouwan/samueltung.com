@@ -79,7 +79,7 @@ details p{padding:0 4px 14px;max-width:850px} #empty{padding:26px 0}
 #team,#links{display:grid;gap:14px;z-index:1}
 #team{grid-column:3}
 #links{grid-column:2;justify-items:center;pointer-events:none}
-#links>div{height:72px;display:grid;place-items:center}
+#links>div{min-height:68px;display:grid;place-items:center}
 #root{grid-column:1;z-index:1}
 #root button{background:#163846;color:white;border-color:#163846}
 #root small{color:#bcd8d7}
@@ -87,8 +87,8 @@ details p{padding:0 4px 14px;max-width:850px} #empty{padding:26px 0}
 #paths path{stroke:#92b5b1;stroke-width:1.7;fill:none}
 #paths .active{stroke:var(--teal);stroke-width:2.5}
 #paths circle{fill:#049b8b;stroke:white;stroke-width:1.5}
-.node{height:72px;display:flex;flex-direction:column;justify-content:center;padding:9px 14px;gap:3px}
-.node strong,.node small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.node{min-height:68px;display:flex;flex-direction:column;justify-content:center;padding:8px 12px;gap:2px}
+.node strong,.node small{flex:none;line-height:1.28;white-space:normal;overflow-wrap:anywhere;max-width:100%}
 .node[aria-pressed=true]{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal)}
 .edge{pointer-events:auto;padding:5px 11px;font-weight:600;font-size:13px;color:#42625f;max-width:100%;border-radius:22px;line-height:1.3}
 .edge.on,#play,#live[aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
@@ -127,16 +127,20 @@ summary strong{font-size:14px}
 @media(max-height:850px){
  main{padding-top:14px}#sync{margin:4px 0 12px}
  .map{padding-block:12px}#network{margin:10px 0}
- #team,#links{gap:7px}
- .node,#links>div{height:58px}
- .node{padding-block:3px;gap:0}
+ #team,#links{gap:8px}
+ .node{padding-block:6px}
 }
-.node .tier{white-space:normal;line-height:15px;flex-shrink:0;font-size:12px;color:var(--teal);font-weight:600}
+@supports (grid-template-rows:subgrid){
+ #network{grid-template-rows:repeat(var(--rows,1),auto);row-gap:8px}
+ #root,#team,#links{grid-row:1/-1}
+ #team,#links{grid-template-rows:subgrid;align-self:stretch;row-gap:inherit}
+}
+.node .tier{font-size:12px;color:var(--teal);font-weight:600}
 @media(max-width:650px){
  #network{grid-template-columns:27% minmax(0,1fr) 38%}
- .node{padding-inline:3px}
- .node small,.node .tier{font-size:10px;line-height:1.08}
- .node,#links>div{height:74px}
+ .node{padding:6px 4px}
+ .node small,.node .tier{font-size:11px}
+ .node,#links>div{min-height:78px}
  .edge span{max-width:18vw}
 }
 </style>
@@ -213,6 +217,7 @@ function draw(animate=true){
  const current=rows[cursor], [date,id,alias,state,title,detail,next]=current;
  const seen=new Map(rows.slice(0,cursor+1).map((r,i)=>[r[1],i]));
  const people=[...new Set(rows.map(r=>r[1]))].filter(k=>k!=="Master");
+ $("network").style.setProperty("--rows",people.length+1);
  $("roster").textContent=people.length+" agent"+(people.length===1?"":"s")+" + Master";
  const master=seen.get("Master")??-1;
  $("root").replaceChildren(node("Master","Lead",master<0?"Ready":rows[master][3],master));
