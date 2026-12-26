@@ -187,7 +187,7 @@ function node(id,alias,state,i){
  if(tier)b.append(el("small",tier,"tier"));
  b.setAttribute("aria-label",[id,alias,state,tier].filter(Boolean).join(" "));
  b.setAttribute("aria-pressed",String(i===cursor));
- b.disabled=i<0;b.onclick=()=>jump(i);
+ b.disabled=i<0;b.onclick=()=>following?inspectLive(i):jump(i);
  return b;
 }
 const ns="http://www.w3.org/2000/svg";
@@ -200,7 +200,7 @@ function paths(animate=true){
  svg.replaceChildren();
  if(!box.width)return;
  const x=root.right-box.left,y=root.top-box.top+root.height/2;
- // Animate open work together. A filtered replay or manual inspection follows one report.
+ // Animate open work together. A filtered replay or history selection follows one report.
  const concurrent=(following||(timer&&!$("filter").value))&&$("links").querySelector(".busy");
  [...$("team").children].forEach((btn,j)=>{
   const rect=btn.getBoundingClientRect(),end=rect.left-box.left,cy=rect.top-box.top+rect.height/2;
@@ -234,7 +234,7 @@ function parallel(){
   const [date,role,alias,state,title,detail]=rows[i];
   const card=el("button","");
   card.append(el("strong",alias+" · "+state),el("span",title),el("small",role+" · "+stamp(date)));
-  card.title=detail;card.onclick=()=>{jump(i);$("detail").scrollIntoView({block:"center"})};
+  card.title=detail;card.onclick=()=>{inspectLive(i);$("detail").scrollIntoView({block:"center"})};
   return card;
  }));
 }
@@ -269,7 +269,7 @@ function draw(animate=true){
    edge.classList.add("busy");
   }
   edge.dataset.reverse=String(!!reverse);edge.disabled=i<0;
-  if(r){edge.title=r[4];edge.setAttribute("aria-label",route(r)+" · "+action+" · "+r[4]);edge.onclick=()=>jump(i)}
+  if(r){edge.title=r[4];edge.setAttribute("aria-label",route(r)+" · "+action+" · "+r[4]);edge.onclick=()=>following?inspectLive(i):jump(i)}
   const holder=el("div","");holder.append(edge);$("links").append(holder);
  }
  paths(animate);
@@ -303,6 +303,12 @@ function pause(){
  clearInterval(arrival);
  clearInterval(timer);timer=null;$("play").textContent="Replay";
  $("paths").querySelectorAll("circle").forEach(n=>n.remove());
+}
+// Selecting an assignment changes the detail, not the other workers' live state.
+function inspectLive(i){
+ pause();following=true;
+ if($("filter").value){$("filter").value="";historyList()}
+ cursor=i;draw();
 }
 function jump(i){
  pause();following=false;
@@ -377,7 +383,7 @@ async function refresh(){
   if(data.length && JSON.stringify(rows)!==JSON.stringify(data)){
     const saved=JSON.stringify(rows[cursor]);
     if(visible>batchSize)visible+=Math.max(0,data.length-rows.length);
-    const first=rows.length&&data.length>rows.length&&rows.every((r,i)=>JSON.stringify(r)===JSON.stringify(data[i]))?cursor+1:data.length-1;
+    const first=rows.length&&data.length>rows.length&&rows.every((r,i)=>JSON.stringify(r)===JSON.stringify(data[i]))?rows.length:data.length-1;
     rows=data;parallel();
     const filter=$("filter"),prev=filter.value;
     filter.replaceChildren(new Option("All agents",""),...[...latestByAgent(rows.length)].map(([agent,i])=>{
