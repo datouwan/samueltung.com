@@ -279,20 +279,21 @@ function draw(animate=true){
  $("count").textContent=(idx+1)+" / "+ids.length;
  $("back").disabled=idx<=0;$("next").disabled=idx===ids.length-1;
  $("live").setAttribute("aria-pressed",String(following));
- $("when").textContent=(following?"Latest · ":"History · ")+stamp(date);
+ const recent=following&&cursor<rows.length-1;
+ $("when").textContent=(recent?"Recent update · ":following?"Latest · ":"History · ")+stamp(date);
  const top=el("div","","row");
  top.append(el("h2",title),el("span",state,"badge "+state));
  const cols=el("div","","cols");
  for(const [label,text] of [[state==="Verified"?"Validation":"Report",detail],["Next step",next]]){
   const block=el("div","");block.append(el("div",label,"label"),el("p",text));cols.append(block);
  }
- $("detail").replaceChildren(el("div",route(current)+" · "+alias+(current[7]?" · "+current[7]:""),"label"),top,cols);
+ $("detail").replaceChildren(el("div",(recent?"Recent update · ":"")+route(current)+" · "+alias+(current[7]?" · "+current[7]:""),"label"),top,cols);
  markCurrent();
 }
 let arrival=null;
 function followBatch(first){
  clearInterval(arrival);
- cursor=rows.length-first>10?rows.length-1:first;draw();
+ cursor=document.hidden||rows.length-first>10?rows.length-1:first;draw();
  if(cursor<rows.length-1)arrival=setInterval(()=>{
   if(!following||cursor>=rows.length-1){clearInterval(arrival);return}
   cursor++;draw();
@@ -359,7 +360,12 @@ $("motion").onclick=()=>{motionEnabled=!motionEnabled;paths()};
 reduced.addEventListener("change",()=>paths());
 document.addEventListener("visibilitychange",()=>{
  if(document.hidden)pause();
- else{paths();refresh()}
+ else{
+  // A hidden tab can interrupt a batch even if the next poll returns identical rows.
+  if(following&&cursor<rows.length-1)followBatch(rows.length-1);
+  else paths();
+  refresh();
+ }
 });
 async function refresh(){
  if($("refresh").disabled)return;
