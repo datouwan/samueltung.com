@@ -156,17 +156,20 @@ summary strong{font-size:14px}
 #segments i,#legend i,#areas i{background:var(--tone)}
 #legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--fade)}
 #legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
-#areas{margin:16px 0 0;display:grid;gap:11px}
-#areas>div{display:grid;align-items:center;grid-template-columns:minmax(135px,22%) 1fr minmax(132px,auto);gap:14px;font-size:14px;overflow-wrap:anywhere}
-#areas .track{display:flex;gap:2px;height:9px;overflow:hidden;border-radius:5px}
-#areas small{text-align:right;font-variant-numeric:tabular-nums}
-@media(max-width:650px){#areas>div{grid-template-columns:1fr auto;gap:5px}#areas .track{grid-row:2;grid-column:1/-1}}
-#progress details{margin-top:13px}
-#progress summary{display:flex;justify-content:space-between;padding:11px 0 0;color:var(--teal);font-weight:600}
-#progress details[open] summary{padding-bottom:10px}
-#breakdown{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}
+#nowDesk{margin:15px 0 0;font-size:14px;overflow-wrap:anywhere}
+#nowDesk div{margin-top:6px;color:var(--fade)}
+#nowDesk strong{color:var(--teal)}
+#areas{margin-top:12px}
+#areas details{border-top:1px solid var(--border);margin:0;padding:0}
+#areas summary{grid-template-columns:minmax(165px,24%) 1fr minmax(135px,auto) 18px;gap:12px;font-size:14px;padding:11px 0;overflow-wrap:anywhere}
+#areas .track{grid-row:1;grid-column:2;display:flex;gap:2px;height:9px;overflow:hidden;border-radius:5px;background:#eef2f4}
+#areas summary small{grid-row:1;text-align:right;font-variant-numeric:tabular-nums}
+#areas summary:after{grid-column:4;grid-row:1}
+#areas .tasks{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));padding-bottom:14px}
+#areas .tasks button{min-width:0}
+@media(max-width:650px){#areas summary{grid-template-columns:1fr auto 16px;gap:6px}#areas summary:after{grid-column:3}#areas .track{grid-row:2;grid-column:1/-1}}
 #breakdown button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;text-align:left;gap:2px 8px;font-size:14px;overflow-wrap:anywhere}
-#breakdown small{grid-column:1/-1}
+#breakdown button small{grid-column:1/-1}
 @media(max-width:480px){#progress{padding:14px}#progress .row{gap:5px}}
 </style>
 <header><nav><div class="brand"><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="#86ded2" stroke-width="3" stroke-linecap="round"><path d="M3 15v5M9 9v16M15 4v23M21 8v14M27 12v4"/></svg>Spiccato Studio</div><a href="/ai-omr/codex-status">OMR milestones ↗</a></nav></header>
@@ -179,7 +182,7 @@ summary strong{font-size:14px}
 <div class="label">Latest improvement progress</div>
 <div class="row"><h2 id="scope"></h2><strong id="result" role="status"></strong></div>
 <div id="segments" aria-hidden="true"></div><div id="legend"></div>
-<div id="areas"></div><details><summary>Task breakdown</summary><div id="breakdown"></div></details>
+<div id="nowDesk"></div><div id="breakdown"><div id="areas"></div></div>
 </section>
 <div class="row"><h2 id="openCount">Open assignments</h2><small>Latest reports · Independent of replay</small></div>
 <div id="parallel" aria-labelledby="openCount"></div>
@@ -255,6 +258,15 @@ function latestByAgent(end){
 }
 const openTask=r=>r&&r[1]!=="Master"&&["Assigned","Working"].includes(r[3]);
 // A plan starts a new scope. Repeated reports and handoffs update the same task.
+function category(title){
+ const name=title.split(" · ")[0];
+ if(["Piano","Violin","Quartet","Violin and piano","Agent Desk"].includes(name))return name;
+ if(/playback|legato|gain|volume|dynamic|seeking|sustain|replay|scheduler|swift|starting on/i.test(title))return "Playback";
+ if(/edit|undo|correction|journal/i.test(title))return "Editor";
+ if(/review|audit|check|validat|test|regression|control|protect|safeguard|safety|independent|archive|release|integration|verification/i.test(title))return "Quality & release";
+ if(/layout|geometry|engraving|render|display|placement|visibility|alignment|collision|clearance|visual/i.test(title))return "Score layout";
+ return "Recognition";
+}
 function progress(){
  const start=rows.findLastIndex(r=>r[1]==="Master"&&r[4].startsWith("Plan · "));
  const tasks=new Map();
@@ -267,42 +279,49 @@ function progress(){
  if(!tasks.size)return;
  const list=[...tasks.values()],total=list.length;
  $("scope").textContent=rows[start][4].slice(7);
- const colors={Verified:"#01756a",Review:"#db9828",Working:"#4279b0",Assigned:"#a5b8ce",Blocked:"#c35348",Paused:"#888991"};
+ const latest=new Set(latestByAgent(rows.length).values());
+ const stateOf=i=>latest.has(i)||rows[i][3]==="Verified"?rows[i][3]:"Earlier";
+ const recent=list.filter(i=>["Assigned","Working","Review","Blocked"].includes(stateOf(i))).sort((a,b)=>b-a);
+ const current=rows.findLastIndex(r=>r[1]==="Master");
+ const last=rows.length-1;
+ const headline=rows[last];
+ $("nowDesk").replaceChildren(el("strong","Latest update · "),document.createTextNode(headline[2]+" · "+headline[3]+" · "+headline[4]+" · "+stamp(headline[0])));
+ const live=recent.slice();
+ if(current>start&&["Assigned","Working","Review","Blocked"].includes(rows[current][3]))live.unshift(current);
+ for(const i of live){
+  if(i===last)continue;
+  const [,,agent,state,title]=rows[i];
+  const line=el("div","");
+  line.append(el("strong",agent+" · "+state+" · "),document.createTextNode(title));
+  $("nowDesk").append(line);
+ }
+ const colors={Verified:"#01756a",Review:"#db9828",Working:"#4279b0",Assigned:"#a5b8ce",Blocked:"#c35348",Paused:"#888991",Earlier:"#cbd3d9"};
  $("segments").replaceChildren();$("legend").replaceChildren();
  for(const [state,color] of Object.entries(colors)){
-  const count=list.filter(i=>rows[i][3]===state).length;
+  const count=list.filter(i=>stateOf(i)===state).length;
   if(state==="Verified")$("result").textContent=count+" of "+total+" tasks verified · "+Math.floor(100*count/total)+"%";
   if(!count)continue;
   const bar=el("i",""),item=el("span",count+" "+state.toLowerCase());
   bar.style.flex=count;bar.style.setProperty("--tone",color);
+  if(state==="Earlier")item.title="Older reports without a matching verification. Excluded from current activity.";
   item.style.setProperty("--tone",color);item.prepend(el("i",""));
   $("segments").append(bar);$("legend").append(item);
  }
  const areas=new Map();
  for(const i of list){
-  const area=rows[i][4].split(" · ")[0];
+  const area=category(rows[i][4]);
   if(!areas.has(area))areas.set(area,[]);
-  areas.get(area).push(rows[i][3]);
+  areas.get(area).push(i);
  }
- $("areas").replaceChildren(...Array.from(areas,([area,states])=>{
-  const row=el("div",""),track=el("div","","track"),labels=[];
-  for(const [state,color] of Object.entries(colors)){
-   const n=states.filter(s=>s===state).length;
-   if(!n)continue;
-   const block=el("i","");block.style.flex=n;block.style.setProperty("--tone",color);
-   track.append(block);labels.push(n+" "+state.toLowerCase());
-  }
-  const n=states.filter(s=>s==="Verified").length;
-  track.setAttribute("role","img");track.setAttribute("aria-label",area+" · "+labels.join(", "));
-  track.title=labels.join(", ");
-  row.append(el("span",area),track,el("small",n+"/"+states.length+" verified · "+Math.floor(100*n/states.length)+"%"));
-  return row;
- }));
- const focused=document.activeElement?.dataset?.task;
- $("breakdown").replaceChildren(...list.map(i=>{
+ const container=$("areas"),active=document.activeElement;
+ const focused=container.contains(active)?active.dataset.focusKey:null;
+ const plan=rows[start][0]+"|"+rows[start][4];
+ const expanded=new Set(container.dataset.plan===plan?[...container.querySelectorAll("details[open]")].map(d=>d.dataset.area):[]);
+ container.dataset.plan=plan;
+ function taskCard(i){
   const [date,,alias,state,title,detail]=rows[i];
-  const button=el("button","");button.dataset.task=alias+"|"+title;button.title=detail;
-  button.append(el("span",title),el("span",state,"badge "+state),el("small",alias+" · "+stamp(date)));
+  const button=el("button","");button.dataset.task=alias+"|"+title;button.title=detail;button.dataset.focusKey="task:"+(title.match(/ #([a-zA-Z0-9_-]+)$/)?.[1]||button.dataset.task);
+  button.append(el("span",title),el("span",stateOf(i),"badge "+stateOf(i)),el("small",alias+" · "+(stateOf(i)==="Earlier"?state+" · ":"")+stamp(date)));
   button.onclick=()=>{
    inspectLive(i);
    const heading=$("detail").querySelector("h2");
@@ -310,8 +329,31 @@ function progress(){
    $("detail").scrollIntoView({block:"center"});
   };
   return button;
+ }
+ container.replaceChildren(...Array.from(areas,([area,indices])=>{
+  const group=el("details",""),row=el("summary",""),track=el("span","","track"),labels=[];
+  group.dataset.area=area;
+  group.open=expanded.has(area);
+  row.dataset.focusKey="area:"+area;
+  const states=indices.map(stateOf);
+  for(const [state,color] of Object.entries(colors)){
+   const n=states.filter(s=>s===state).length;
+   if(!n)continue;
+   const block=el("i","");block.style.flex=n;block.style.setProperty("--tone",color);
+   track.append(block);labels.push(n+" "+state.toLowerCase());
+  }
+  const n=states.filter(s=>s==="Verified").length;
+  track.setAttribute("role","img");track.setAttribute("aria-label",labels.join(", "));
+  track.title=labels.join(", ");
+  row.append(el("strong",area),track,el("small",n+"/"+states.length+" verified · "+Math.floor(100*n/states.length)+"%"));
+  const grid=el("div","","tasks");
+  const rank=i=>recent.includes(i)?1:0;
+  indices.sort((a,b)=>rank(b)-rank(a)||b-a);
+  grid.append(...indices.map(taskCard));
+  group.append(row,grid);
+  return group;
  }));
- if(focused)[...$("breakdown").children].find(b=>b.dataset.task===focused)?.focus({preventScroll:true});
+ if(focused)[...container.querySelectorAll("[data-focus-key]")].find(b=>b.dataset.focusKey===focused)?.focus({preventScroll:true});
 }
 function parallel(){
  progress();
