@@ -210,10 +210,10 @@ function route(r){
  if(id==="Master")return "Master → Record";
  return state==="Assigned"||state==="Verified"?"Master → "+id:id+" → Master";
 }
-function node(id,alias,state,i){
+function node(id,alias,state,i,roleIndex=i){
  const b=el("button","","node");
  b.append(el("strong",id),el("small",alias+" · "+state));
- const tier=id==="Record"?"":rows[i]?.[7];
+ const tier=id==="Record"?"":rows[roleIndex]?.[7];
  if(tier)b.append(el("small",tier,"tier"));
  b.setAttribute("aria-label",[id,alias,state,tier].filter(Boolean).join(" "));
  b.setAttribute("aria-pressed",String(i===cursor));
@@ -251,9 +251,26 @@ function paths(animate=true){
 
  });
 }
+function taskId(title){return title.match(/ #([a-zA-Z0-9_-]+)$/)?.[1]}
 function latestByAgent(end){
  const latest=new Map();
  for(let i=0;i<end;i++)latest.set(rows[i][2],i);
+ return latest;
+}
+// Resolve handoffs only through the visible instant, never using future reports.
+function assignmentSnapshot(end){
+ const latest=new Map(),owners=new Map();
+ for(let i=0;i<end;i++){
+  const [,role,agent,,title]=rows[i];
+  if(role==="Master"&&title.startsWith("Plan · ")){latest.clear();owners.clear()}
+  const id=role!=="Master"&&taskId(title);
+  if(id){
+   const prior=owners.get(id);
+   if(prior!==undefined&&latest.get(rows[prior][2])===prior)latest.delete(rows[prior][2]);
+   owners.set(id,i);
+  }
+  latest.set(agent,i);
+ }
  return latest;
 }
 const openTask=r=>r&&r[1]!=="Master"&&["Assigned","Working"].includes(r[3]);
@@ -272,7 +289,7 @@ function progress(){
  const tasks=new Map();
  if(start>=0)for(let i=start+1;i<rows.length;i++){
   const [,,owner,,title]=rows[i];
-  const id=title.match(/ #([a-zA-Z0-9_-]+)$/)?.[1];
+  const id=taskId(title);
   if(rows[i][1]!=="Master")tasks.set(id?"id:"+id:owner+"|"+title,i);
  }
  $("progress").hidden=!tasks.size;
@@ -357,7 +374,7 @@ function progress(){
 }
 function parallel(){
  progress();
- const open=[...latestByAgent(rows.length).values()].filter(i=>openTask(rows[i])).sort((a,b)=>b-a);
+ const open=[...assignmentSnapshot(rows.length).values()].filter(i=>openTask(rows[i])).sort((a,b)=>b-a);
  $("openCount").textContent="Open assignments · "+open.length;
  const working=open.filter(i=>rows[i][3]==="Working").map(i=>rows[i][2]);
  $("working").replaceChildren(el("strong","Latest reports · "+working.length+" working"),
@@ -377,7 +394,8 @@ function draw(animate=true){
  // Historical playback only knows assignments up to the selected event.
  const latest=latestByAgent(rows.length);
  $("flowTitle").textContent=following?"Command flow":"Historical command flow";
- const snapshot=following?latest:latestByAgent(cursor+1);
+ const roster=following?latest:latestByAgent(cursor+1);
+ const snapshot=assignmentSnapshot(following?rows.length:cursor+1);
  const people=[...latest.keys()].filter(a=>a!=="Lead");
  $("network").style.setProperty("--rows",people.length+1);
  $("roster").textContent=people.length+" agent"+(people.length===1?"":"s")+" + Master";
@@ -386,8 +404,8 @@ function draw(animate=true){
  $("team").replaceChildren();$("links").replaceChildren();
  for(const agent of [...people,"Lead"]){
   const record=agent==="Lead",i=snapshot.get(agent)??-1,r=rows[i];
-  const role=record?"Record":r?.[1]??rows.find(row=>row[2]===agent)[1];
-  const status=r?.[3]||"Waiting",worker=node(role,record?"Log":agent,status,i);
+  const role=record?"Record":rows[roster.get(agent)]?.[1]??rows.find(row=>row[2]===agent)[1];
+  const status=r?.[3]||"Waiting",worker=node(role,record?"Log":agent,status,i,roster.get(agent));
   $("team").append(worker);
   const reverse=!record&&r&&!route(r).startsWith("Master");
   const action=record&&status==="Working"?"Progress":actions[status]||"Waiting";
@@ -413,14 +431,19 @@ function draw(animate=true){
  $("back").disabled=idx<=0;$("next").disabled=idx===ids.length-1;
  $("live").setAttribute("aria-pressed",String(following));
  const recent=following&&cursor<rows.length-1;
- $("when").textContent=(recent?"Recent update · ":following?"Latest · ":"History · ")+stamp(date);
+ const pinned=following&&inspecting;
+ const refocus=$("detail").contains(document.activeElement);
+ $("when").textContent=(pinned?"Selected report · ":recent?"Recent update · ":following?"Latest · ":"History · ")+stamp(date);
  const top=el("div","","row");
  top.append(el("h2",title),el("span",state,"badge "+state));
  const cols=el("div","","cols");
  for(const [label,text] of [[state==="Verified"?"Validation":"Report",detail],["Next step",next]]){
   const block=el("div","");block.append(el("div",label,"label"),el("p",text));cols.append(block);
  }
- $("detail").replaceChildren(el("div",(recent?"Recent update · ":"")+route(current)+" · "+alias+(current[7]?" · "+current[7]:""),"label"),top,cols);
+ $("detail").replaceChildren(el("div",(pinned?"Selected report · ":recent?"Recent update · ":"")+route(current)+" · "+alias+(current[7]?" · "+current[7]:""),"label"),top,cols);
+ if(refocus){
+  const heading=top.querySelector("h2");heading.tabIndex=-1;heading.focus({preventScroll:true});
+ }
  markCurrent();
 }
 let arrival=null,inspecting=false;
@@ -516,6 +539,9 @@ async function refresh(){
   const data=await res.json();
   if(data.length && JSON.stringify(rows)!==JSON.stringify(data)){
     const saved=JSON.stringify(rows[cursor]);
+    const active=document.activeElement;
+    const item=$("history").contains(active)?active.closest("details"):null;
+    const focusRow=item?JSON.stringify(rows[Number(item.dataset.index)]):null;
     if(visible>batchSize)visible+=Math.max(0,data.length-rows.length);
     const first=rows.length&&data.length>rows.length&&rows.every((r,i)=>JSON.stringify(r)===JSON.stringify(data[i]))?rows.length:data.length-1;
     rows=data;parallel();
@@ -526,9 +552,16 @@ async function refresh(){
      return option;
     }));
     if(rows.some(r=>r[1]===prev))filter.value=prev;
-    cursor=following?rows.length-1:rows.findIndex(r=>JSON.stringify(r)===saved);
+    cursor=following&&!inspecting?rows.length-1:rows.findIndex(r=>JSON.stringify(r)===saved);
+    if(cursor<0&&following){inspecting=false;cursor=rows.length-1}
     if(cursor<0){pause();cursor=entries().at(-1)}
-    $("board").hidden=false;historyList();if(following)followBatch(first);else draw();
+    const focusIndex=item?rows.findIndex(r=>JSON.stringify(r)===focusRow):-1;
+    if(focusIndex>=0)visible=Math.max(visible,entries().reverse().indexOf(focusIndex)+1);
+    $("board").hidden=false;historyList();if(following&&!inspecting)followBatch(first);else draw();
+    if(item){
+      const restored=$("history").querySelector('[data-index="'+focusIndex+'"]');
+      (restored?.querySelector(active.matches("button")?"button":"summary")||$("live")).focus({preventScroll:true});
+    }
   }
   $("board").hidden=!rows.length;$("empty").hidden=!!rows.length;
   $("sync").textContent=(rows.length?"Last report "+stamp(rows.at(-1)[0])+" · ":"")+"Published reports · Updates every 30 seconds";
