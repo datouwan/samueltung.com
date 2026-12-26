@@ -143,6 +143,10 @@ summary strong{font-size:14px}
  .node,#links>div{min-height:78px}
  .edge span{max-width:18vw}
 }
+#parallel{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:8px;margin:8px 0 18px}
+#parallel button{display:grid;text-align:left;gap:3px;white-space:normal;overflow-wrap:anywhere;min-width:0;padding:10px 13px;border-radius:12px;border-left:3px solid var(--teal)}
+#parallel strong{color:var(--teal)}
+#parallel small{font-size:12px;color:var(--fade)}
 </style>
 <header><nav><div class="brand"><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="#86ded2" stroke-width="3" stroke-linecap="round"><path d="M3 15v5M9 9v16M15 4v23M21 8v14M27 12v4"/></svg>Spiccato Studio</div><a href="/ai-omr/codex-status">OMR milestones ↗</a></nav></header>
 <main>
@@ -150,6 +154,8 @@ summary strong{font-size:14px}
 <p class="muted" id="sync" role="status">Loading reports…</p>
 <p id="empty" hidden>No assignments reported yet.</p>
 <div id="board" hidden>
+<div class="row"><h2 id="openCount">Open assignments</h2><small>Latest reports · Independent of replay</small></div>
+<div id="parallel" aria-labelledby="openCount"></div>
 <section class="map" aria-label="Command flow">
 <div class="row"><div><h2>Command flow</h2><small id="roster"></small></div><div class="tools"><button id="motion">Pause motion</button><button id="live">Latest</button></div></div>
 <div id="network"><svg id="paths" aria-hidden="true"></svg><div id="root"></div><div id="links"></div><div id="team"></div></div>
@@ -166,7 +172,7 @@ let rows=[],cursor=-1,following=true,timer=null;
 const fmt=new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/Los_Angeles"});
 function stamp(s){return fmt.format(new Date(s))+" PT"}
 const name=id=>"Spicaato "+id;
-const entries=()=>rows.map((_,i)=>i).filter(i=>!$("filter").value||rows[i][1]===$("filter").value);
+const entries=()=>rows.map((_,i)=>i).filter(i=>!$("filter").value||rows[i][2]===$("filter").selectedOptions[0]?.dataset.agent);
 const actions={Assigned:"Assigned",Working:"Working",Review:"Review",Verified:"Verified",Paused:"Paused",Blocked:"Blocked"};
 function route(r){
  const [_,id,,state]=r;
@@ -198,7 +204,7 @@ function paths(animate=true){
   const edge=$("links").children[j].firstChild,active=edge.classList.contains("on");
   const path=document.createElementNS(ns,"path"),mid=x+(end-x)*.28;
   path.setAttribute("d",["M",x,y,"C",mid,y,x,cy,mid,cy,"L",end,cy].join(" "));
-  if(active)path.classList.add("active");
+  if(active||(following&&edge.dataset.busy==="true"))path.classList.add("active");
   svg.append(path);
   if(!animate||!motionEnabled||reduced.matches||document.hidden)return;
   if(!active&&!(following&&edge.dataset.busy==="true"))return;
@@ -212,11 +218,28 @@ function paths(animate=true){
 
  });
 }
+function latestByAgent(end){
+ const latest=new Map();
+ for(let i=0;i<end;i++)latest.set(rows[i][2],i);
+ return latest;
+}
+function parallel(){
+ const open=[...latestByAgent(rows.length).values()].filter(i=>rows[i][1]!=="Master"&&["Assigned","Working"].includes(rows[i][3])).sort((a,b)=>b-a);
+ $("openCount").textContent="Open assignments · "+open.length;
+ $("parallel").replaceChildren(...open.map(i=>{
+  const [date,role,alias,state,title,detail]=rows[i];
+  const card=el("button","");
+  card.append(el("strong",alias+" · "+state),el("span",title),el("small",role+" · "+stamp(date)));
+  card.title=detail;card.onclick=()=>{jump(i);$("detail").scrollIntoView({block:"center"})};
+  return card;
+ }));
+}
 function draw(animate=true){
  if(cursor<0)return;
  const current=rows[cursor], [date,id,alias,state,title,detail,next]=current;
  const seen=new Map(rows.slice(0,cursor+1).map((r,i)=>[r[1],i]));
- const people=[...new Set(rows.map(r=>r[1]))].filter(k=>k!=="Master");
+ const atCursor=latestByAgent(cursor+1);
+ const people=[...latestByAgent(rows.length).keys()].filter(a=>a!=="Lead").map(a=>rows[atCursor.get(a)??rows.findIndex(r=>r[2]===a)][1]);
  $("network").style.setProperty("--rows",people.length+1);
  $("roster").textContent=people.length+" agent"+(people.length===1?"":"s")+" + Master";
  const master=seen.get("Master")??-1;
@@ -338,9 +361,13 @@ async function refresh(){
     const saved=JSON.stringify(rows[cursor]);
     if(visible>batchSize)visible+=Math.max(0,data.length-rows.length);
     const first=rows.length&&data.length>rows.length&&rows.every((r,i)=>JSON.stringify(r)===JSON.stringify(data[i]))?cursor+1:data.length-1;
-    rows=data;
+    rows=data;parallel();
     const filter=$("filter"),prev=filter.value;
-    filter.replaceChildren(new Option("All agents",""),...[...new Set(rows.map(r=>r[1]))].map(id=>new Option(name(id),id)));
+    filter.replaceChildren(new Option("All agents",""),...[...latestByAgent(rows.length)].map(([agent,i])=>{
+     const option=new Option(agent+" · "+rows[i][1],rows.find(r=>r[2]===agent)[1]);
+     option.dataset.agent=agent;
+     return option;
+    }));
     if(rows.some(r=>r[1]===prev))filter.value=prev;
     cursor=following?rows.length-1:rows.findIndex(r=>JSON.stringify(r)===saved);
     if(cursor<0){pause();cursor=entries().at(-1)}
