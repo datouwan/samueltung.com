@@ -290,8 +290,9 @@ function draw(animate=true){
  $("detail").replaceChildren(el("div",(recent?"Recent update · ":"")+route(current)+" · "+alias+(current[7]?" · "+current[7]:""),"label"),top,cols);
  markCurrent();
 }
-let arrival=null;
+let arrival=null,inspecting=false;
 function followBatch(first){
+ inspecting=false;
  clearInterval(arrival);
  cursor=document.hidden||rows.length-first>10?rows.length-1:first;draw();
  if(cursor<rows.length-1)arrival=setInterval(()=>{
@@ -306,7 +307,7 @@ function pause(){
 }
 // Selecting an assignment changes the detail, not the other workers' live state.
 function inspectLive(i){
- pause();following=true;
+ pause();following=true;inspecting=true;
  if($("filter").value){$("filter").value="";historyList()}
  cursor=i;draw();
 }
@@ -355,7 +356,7 @@ $("back").onclick=()=>jump(entries()[Number($("seek").value)-1]);
 $("next").onclick=()=>jump(entries()[Number($("seek").value)+1]);
 $("seek").oninput=()=>jump(entries()[Number($("seek").value)]);
 $("filter").onchange=()=>{pause();following=false;historyList();cursor=entries().at(-1);draw()};
-$("live").onclick=()=>{pause();following=true;$("filter").value="";historyList();cursor=rows.length-1;draw();refresh()};
+$("live").onclick=()=>{pause();following=true;inspecting=false;$("filter").value="";historyList();cursor=rows.length-1;draw();refresh()};
 let lastSize="";
 new ResizeObserver(()=>{
  const dim=$("network").getBoundingClientRect(),size=dim.width+"x"+dim.height;
@@ -368,7 +369,7 @@ document.addEventListener("visibilitychange",()=>{
  if(document.hidden)pause();
  else{
   // A hidden tab can interrupt a batch even if the next poll returns identical rows.
-  if(following&&cursor<rows.length-1)followBatch(rows.length-1);
+  if(following&&!inspecting&&cursor<rows.length-1)followBatch(rows.length-1);
   else paths();
   refresh();
  }
