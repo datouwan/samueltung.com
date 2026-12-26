@@ -149,6 +149,25 @@ summary strong{font-size:14px}
 #parallel strong{color:var(--teal)}
 #working{margin-top:10px;font-size:13px;color:var(--teal);overflow-wrap:anywhere}
 #parallel small{font-size:12px;color:var(--fade)}
+#progress{padding:18px 20px;margin-bottom:22px;background:white;border:1px solid var(--border);border-radius:16px}
+#progress h2{overflow-wrap:anywhere}
+#result{color:var(--teal);font-variant-numeric:tabular-nums}
+#segments{display:flex;gap:3px;border-radius:6px;overflow:hidden;margin:14px 0 9px;height:12px}
+#segments i,#legend i,#areas i{background:var(--tone)}
+#legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--fade)}
+#legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+#areas{margin:16px 0 0;display:grid;gap:11px}
+#areas>div{display:grid;align-items:center;grid-template-columns:minmax(135px,22%) 1fr minmax(132px,auto);gap:14px;font-size:14px;overflow-wrap:anywhere}
+#areas .track{display:flex;gap:2px;height:9px;overflow:hidden;border-radius:5px}
+#areas small{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:650px){#areas>div{grid-template-columns:1fr auto;gap:5px}#areas .track{grid-row:2;grid-column:1/-1}}
+#progress details{margin-top:13px}
+#progress summary{display:flex;justify-content:space-between;padding:11px 0 0;color:var(--teal);font-weight:600}
+#progress details[open] summary{padding-bottom:10px}
+#breakdown{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}
+#breakdown button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;text-align:left;gap:2px 8px;font-size:14px;overflow-wrap:anywhere}
+#breakdown small{grid-column:1/-1}
+@media(max-width:480px){#progress{padding:14px}#progress .row{gap:5px}}
 </style>
 <header><nav><div class="brand"><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="#86ded2" stroke-width="3" stroke-linecap="round"><path d="M3 15v5M9 9v16M15 4v23M21 8v14M27 12v4"/></svg>Spiccato Studio</div><a href="/ai-omr/codex-status">OMR milestones ↗</a></nav></header>
 <main>
@@ -156,6 +175,12 @@ summary strong{font-size:14px}
 <p class="muted" id="sync" role="status">Loading reports…</p>
 <p id="empty" hidden>No assignments reported yet.</p>
 <div id="board" hidden>
+<section id="progress" hidden aria-labelledby="scope">
+<div class="label">Latest improvement progress</div>
+<div class="row"><h2 id="scope"></h2><strong id="result" role="status"></strong></div>
+<div id="segments" aria-hidden="true"></div><div id="legend"></div>
+<div id="areas"></div><details><summary>Task breakdown</summary><div id="breakdown"></div></details>
+</section>
 <div class="row"><h2 id="openCount">Open assignments</h2><small>Latest reports · Independent of replay</small></div>
 <div id="parallel" aria-labelledby="openCount"></div>
 <section class="map" aria-label="Command flow">
@@ -229,7 +254,67 @@ function latestByAgent(end){
  return latest;
 }
 const openTask=r=>r&&r[1]!=="Master"&&["Assigned","Working"].includes(r[3]);
+// A plan starts a new scope. Repeated reports and handoffs update the same task.
+function progress(){
+ const start=rows.findLastIndex(r=>r[1]==="Master"&&r[4].startsWith("Plan · "));
+ const tasks=new Map();
+ if(start>=0)for(let i=start+1;i<rows.length;i++){
+  const [,,owner,,title]=rows[i];
+  const id=title.match(/ #([a-zA-Z0-9_-]+)$/)?.[1];
+  if(rows[i][1]!=="Master")tasks.set(id?"id:"+id:owner+"|"+title,i);
+ }
+ $("progress").hidden=!tasks.size;
+ if(!tasks.size)return;
+ const list=[...tasks.values()],total=list.length;
+ $("scope").textContent=rows[start][4].slice(7);
+ const colors={Verified:"#01756a",Review:"#db9828",Working:"#4279b0",Assigned:"#a5b8ce",Blocked:"#c35348",Paused:"#888991"};
+ $("segments").replaceChildren();$("legend").replaceChildren();
+ for(const [state,color] of Object.entries(colors)){
+  const count=list.filter(i=>rows[i][3]===state).length;
+  if(state==="Verified")$("result").textContent=count+" of "+total+" tasks verified · "+Math.floor(100*count/total)+"%";
+  if(!count)continue;
+  const bar=el("i",""),item=el("span",count+" "+state.toLowerCase());
+  bar.style.flex=count;bar.style.setProperty("--tone",color);
+  item.style.setProperty("--tone",color);item.prepend(el("i",""));
+  $("segments").append(bar);$("legend").append(item);
+ }
+ const areas=new Map();
+ for(const i of list){
+  const area=rows[i][4].split(" · ")[0];
+  if(!areas.has(area))areas.set(area,[]);
+  areas.get(area).push(rows[i][3]);
+ }
+ $("areas").replaceChildren(...Array.from(areas,([area,states])=>{
+  const row=el("div",""),track=el("div","","track"),labels=[];
+  for(const [state,color] of Object.entries(colors)){
+   const n=states.filter(s=>s===state).length;
+   if(!n)continue;
+   const block=el("i","");block.style.flex=n;block.style.setProperty("--tone",color);
+   track.append(block);labels.push(n+" "+state.toLowerCase());
+  }
+  const n=states.filter(s=>s==="Verified").length;
+  track.setAttribute("role","img");track.setAttribute("aria-label",area+" · "+labels.join(", "));
+  track.title=labels.join(", ");
+  row.append(el("span",area),track,el("small",n+"/"+states.length+" verified · "+Math.floor(100*n/states.length)+"%"));
+  return row;
+ }));
+ const focused=document.activeElement?.dataset?.task;
+ $("breakdown").replaceChildren(...list.map(i=>{
+  const [date,,alias,state,title,detail]=rows[i];
+  const button=el("button","");button.dataset.task=alias+"|"+title;button.title=detail;
+  button.append(el("span",title),el("span",state,"badge "+state),el("small",alias+" · "+stamp(date)));
+  button.onclick=()=>{
+   inspectLive(i);
+   const heading=$("detail").querySelector("h2");
+   heading.tabIndex=-1;heading.focus({preventScroll:true});
+   $("detail").scrollIntoView({block:"center"});
+  };
+  return button;
+ }));
+ if(focused)[...$("breakdown").children].find(b=>b.dataset.task===focused)?.focus({preventScroll:true});
+}
 function parallel(){
+ progress();
  const open=[...latestByAgent(rows.length).values()].filter(i=>openTask(rows[i])).sort((a,b)=>b-a);
  $("openCount").textContent="Open assignments · "+open.length;
  const working=open.filter(i=>rows[i][3]==="Working").map(i=>rows[i][2]);
