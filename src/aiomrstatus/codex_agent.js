@@ -147,6 +147,7 @@ summary strong{font-size:14px}
 #parallel{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:8px;margin:8px 0 18px}
 #parallel button{display:grid;text-align:left;gap:3px;white-space:normal;overflow-wrap:anywhere;min-width:0;padding:10px 13px;border-radius:12px;border-left:3px solid var(--teal)}
 #parallel strong{color:var(--teal)}
+#working{margin-top:10px;font-size:13px;color:var(--teal);overflow-wrap:anywhere}
 #parallel small{font-size:12px;color:var(--fade)}
 </style>
 <header><nav><div class="brand"><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="#86ded2" stroke-width="3" stroke-linecap="round"><path d="M3 15v5M9 9v16M15 4v23M21 8v14M27 12v4"/></svg>Spiccato Studio</div><a href="/ai-omr/codex-status">OMR milestones ↗</a></nav></header>
@@ -158,10 +159,11 @@ summary strong{font-size:14px}
 <div class="row"><h2 id="openCount">Open assignments</h2><small>Latest reports · Independent of replay</small></div>
 <div id="parallel" aria-labelledby="openCount"></div>
 <section class="map" aria-label="Command flow">
-<div class="row"><div><h2>Command flow</h2><small id="roster"></small></div><div class="tools"><button id="motion">Pause motion</button><button id="live">Latest</button></div></div>
+<div class="row"><div><h2 id="flowTitle">Command flow</h2><small id="roster"></small></div><div class="tools"><button id="motion">Pause motion</button><button id="live">Latest</button></div></div>
 <div id="network"><svg id="paths" aria-hidden="true"></svg><div id="root"></div><div id="links"></div><div id="team"></div></div>
 <div id="transport"><button id="play">Replay</button><button id="back" aria-label="Previous event">‹</button><input type="range" id="seek" min="0" value="0" aria-label="History position"><button id="next" aria-label="Next event">›</button><output id="count"></output></div>
 <div class="row caption"><span id="when"></span><select id="filter" aria-label="Filter history by agent"></select></div>
+<p id="working" role="status"></p>
 </section>
 <section id="detail" aria-live="polite"></section>
 <div class="row log"><h2>Activity</h2><small>Select an event to show its path</small></div>
@@ -230,6 +232,9 @@ const openTask=r=>r&&r[1]!=="Master"&&["Assigned","Working"].includes(r[3]);
 function parallel(){
  const open=[...latestByAgent(rows.length).values()].filter(i=>openTask(rows[i])).sort((a,b)=>b-a);
  $("openCount").textContent="Open assignments · "+open.length;
+ const working=open.filter(i=>rows[i][3]==="Working").map(i=>rows[i][2]);
+ $("working").replaceChildren(el("strong","Latest reports · "+working.length+" working"),
+   working.length?" — "+working.join(", "):"");
  $("parallel").replaceChildren(...open.map(i=>{
   const [date,role,alias,state,title,detail]=rows[i];
   const card=el("button","");
@@ -244,6 +249,7 @@ function draw(animate=true){
  // Latest reports drive the live graph even while the detail cycles through a batch.
  // Historical playback only knows assignments up to the selected event.
  const latest=latestByAgent(rows.length);
+ $("flowTitle").textContent=following?"Command flow":"Historical command flow";
  const snapshot=following?latest:latestByAgent(cursor+1);
  const people=[...latest.keys()].filter(a=>a!=="Lead");
  $("network").style.setProperty("--rows",people.length+1);
