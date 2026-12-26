@@ -91,7 +91,8 @@ details p{padding:0 4px 14px;max-width:850px} #empty{padding:26px 0}
 .node strong,.node small{flex:none;line-height:1.28;white-space:normal;overflow-wrap:anywhere;max-width:100%}
 .node[aria-pressed=true]{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal)}
 .edge{pointer-events:auto;padding:5px 11px;font-weight:600;font-size:13px;color:#42625f;max-width:100%;border-radius:22px;line-height:1.3}
-.edge.on,#play,#live[aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
+.node.busy{background:#e4f6f1;border-color:var(--teal)}
+.edge.busy,.edge.on,#play,#live[aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
 #transport{display:flex;gap:8px;align-items:center;border-top:1px solid #c6d8d5;padding-top:16px}
 #transport button{min-height:44px;min-width:44px;padding:5px 10px}
 #play{width:86px}#next,#back{font-size:22px}
@@ -199,15 +200,17 @@ function paths(animate=true){
  svg.replaceChildren();
  if(!box.width)return;
  const x=root.right-box.left,y=root.top-box.top+root.height/2;
+ // Animate open work together. A filtered replay or manual inspection follows one report.
+ const concurrent=(following||(timer&&!$("filter").value))&&$("links").querySelector(".busy");
  [...$("team").children].forEach((btn,j)=>{
   const rect=btn.getBoundingClientRect(),end=rect.left-box.left,cy=rect.top-box.top+rect.height/2;
-  const edge=$("links").children[j].firstChild,active=edge.classList.contains("on");
+  const edge=$("links").children[j].firstChild,active=edge.classList.contains(concurrent?"busy":"on");
   const path=document.createElementNS(ns,"path"),mid=x+(end-x)*.28;
   path.setAttribute("d",["M",x,y,"C",mid,y,x,cy,mid,cy,"L",end,cy].join(" "));
-  if(active||(following&&edge.dataset.busy==="true"))path.classList.add("active");
+  if(active)path.classList.add("active");
   svg.append(path);
   if(!animate||!motionEnabled||reduced.matches||document.hidden)return;
-  if(!active&&!(following&&edge.dataset.busy==="true"))return;
+  if(!active)return;
   const dot=document.createElementNS(ns,"circle"),move=document.createElementNS(ns,"animateMotion");
   dot.setAttribute("r",5);move.setAttribute("path",path.getAttribute("d"));
   move.setAttribute("dur","1.8s");move.setAttribute("repeatCount","indefinite");move.setAttribute("begin","indefinite");
@@ -223,8 +226,9 @@ function latestByAgent(end){
  for(let i=0;i<end;i++)latest.set(rows[i][2],i);
  return latest;
 }
+const openTask=r=>r&&r[1]!=="Master"&&["Assigned","Working"].includes(r[3]);
 function parallel(){
- const open=[...latestByAgent(rows.length).values()].filter(i=>rows[i][1]!=="Master"&&["Assigned","Working"].includes(rows[i][3])).sort((a,b)=>b-a);
+ const open=[...latestByAgent(rows.length).values()].filter(i=>openTask(rows[i])).sort((a,b)=>b-a);
  $("openCount").textContent="Open assignments · "+open.length;
  $("parallel").replaceChildren(...open.map(i=>{
   const [date,role,alias,state,title,detail]=rows[i];
@@ -237,27 +241,33 @@ function parallel(){
 function draw(animate=true){
  if(cursor<0)return;
  const current=rows[cursor], [date,id,alias,state,title,detail,next]=current;
- const seen=new Map(rows.slice(0,cursor+1).map((r,i)=>[r[1],i]));
- const atCursor=latestByAgent(cursor+1);
- const people=[...latestByAgent(rows.length).keys()].filter(a=>a!=="Lead").map(a=>rows[atCursor.get(a)??rows.findIndex(r=>r[2]===a)][1]);
+ // Latest reports drive the live graph even while the detail cycles through a batch.
+ // Historical playback only knows assignments up to the selected event.
+ const latest=latestByAgent(rows.length);
+ const snapshot=following?latest:latestByAgent(cursor+1);
+ const people=[...latest.keys()].filter(a=>a!=="Lead");
  $("network").style.setProperty("--rows",people.length+1);
  $("roster").textContent=people.length+" agent"+(people.length===1?"":"s")+" + Master";
- const master=seen.get("Master")??-1;
+ const master=snapshot.get("Lead")??-1;
  $("root").replaceChildren(node("Master","Lead",master<0?"Ready":rows[master][3],master));
  $("team").replaceChildren();$("links").replaceChildren();
- for(const k of [...people,"Record"]){
-  const record=k==="Record",key=record?"Master":k,i=seen.get(key)??-1,r=rows[i];
-  const status=r?.[3]||"Waiting",who=record?"Log":r?.[2]||rows.find(row=>row[1]===key)[2];
-  $("team").append(node(k,who,status,i));
+ for(const agent of [...people,"Lead"]){
+  const record=agent==="Lead",i=snapshot.get(agent)??-1,r=rows[i];
+  const role=record?"Record":r?.[1]??rows.find(row=>row[2]===agent)[1];
+  const status=r?.[3]||"Waiting",worker=node(role,record?"Log":agent,status,i);
+  $("team").append(worker);
   const reverse=!record&&r&&!route(r).startsWith("Master");
   const action=record&&status==="Working"?"Progress":actions[status]||"Waiting";
-  const edge=el("button",(reverse?"← ":"")+action+(reverse?"":" →"),"edge"+(id===key?" on":""));
+  const edge=el("button",(reverse?"← ":"")+action+(reverse?"":" →"),"edge"+(i===cursor?" on":""));
   if(r){
     const parts=r[4].split(" · ");
     const brief=parts.at(-1);
     edge.append(el("span",brief));
   }
-  edge.dataset.busy=String(status==="Assigned"||status==="Working");
+  if(openTask(r)){
+   worker.classList.add("busy");
+   edge.classList.add("busy");
+  }
   edge.dataset.reverse=String(!!reverse);edge.disabled=i<0;
   if(r){edge.title=r[4];edge.setAttribute("aria-label",route(r)+" · "+action+" · "+r[4]);edge.onclick=()=>jump(i)}
   const holder=el("div","");holder.append(edge);$("links").append(holder);
@@ -326,12 +336,13 @@ $("play").onclick=()=>{
  pause();following=false;
  const ids=entries();
  if(cursor===ids.at(-1))cursor=ids[0];
- draw();$("play").textContent="Pause";
+ $("play").textContent="Pause";
  timer=setInterval(()=>{
   const list=entries(),i=list.indexOf(cursor);
   if(i<0||i===list.length-1){pause();paths();return}
   cursor=list[i+1];draw()
  },3200);
+ draw();
 };
 $("back").onclick=()=>jump(entries()[Number($("seek").value)-1]);
 $("next").onclick=()=>jump(entries()[Number($("seek").value)+1]);
