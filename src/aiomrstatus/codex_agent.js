@@ -92,7 +92,8 @@ details p{padding:0 4px 14px;max-width:850px} #empty{padding:26px 0}
 .node[aria-pressed=true]{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal)}
 .edge{pointer-events:auto;padding:5px 11px;font-weight:600;font-size:13px;color:#42625f;max-width:100%;border-radius:22px;line-height:1.3}
 .node.busy{background:#e4f6f1;border-color:var(--teal)}
-.edge.busy,.edge.on,#play,#live[aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
+.edge.on{box-shadow:0 0 0 2px var(--teal)}
+.edge.busy,#play,#live[aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
 #transport{display:flex;gap:8px;align-items:center;border-top:1px solid #c6d8d5;padding-top:16px}
 #transport button{min-height:44px;min-width:44px;padding:5px 10px}
 #play{width:86px}#next,#back{font-size:22px}
@@ -230,17 +231,19 @@ function paths(animate=true){
  svg.replaceChildren();
  if(!box.width)return;
  const x=root.right-box.left,y=root.top-box.top+root.height/2;
- // Animate open work together. A filtered replay or history selection follows one report.
- const concurrent=(following||(timer&&!$("filter").value))&&$("links").querySelector(".busy");
+ // Selection alone must never turn an idle graph into an active assignment.
+ const filtered=Boolean($("filter").value);
  [...$("team").children].forEach((btn,j)=>{
   const rect=btn.getBoundingClientRect(),end=rect.left-box.left,cy=rect.top-box.top+rect.height/2;
-  const edge=$("links").children[j].firstChild,active=edge.classList.contains(concurrent?"busy":"on");
+  const edge=$("links").children[j].firstChild;
+  const active=edge.classList.contains("busy")&&(!filtered||edge.classList.contains("on"));
   const path=document.createElementNS(ns,"path"),mid=x+(end-x)*.28;
   path.setAttribute("d",["M",x,y,"C",mid,y,x,cy,mid,cy,"L",end,cy].join(" "));
   if(active)path.classList.add("active");
   svg.append(path);
   if(!animate||!motionEnabled||reduced.matches||document.hidden)return;
-  if(!active)return;
+  // Explicit single-agent replay traces the selected report, including its return.
+  if(!active&&!(filtered&&timer&&edge.classList.contains("on")))return;
   const dot=document.createElementNS(ns,"circle"),move=document.createElementNS(ns,"animateMotion");
   dot.setAttribute("r",5);move.setAttribute("path",path.getAttribute("d"));
   move.setAttribute("dur","1.8s");move.setAttribute("repeatCount","indefinite");move.setAttribute("begin","indefinite");
@@ -376,9 +379,6 @@ function parallel(){
  progress();
  const open=[...assignmentSnapshot(rows.length).values()].filter(i=>openTask(rows[i])).sort((a,b)=>b-a);
  $("openCount").textContent="Open assignments · "+open.length;
- const working=open.filter(i=>rows[i][3]==="Working").map(i=>rows[i][2]);
- $("working").replaceChildren(el("strong","Latest reports · "+working.length+" working"),
-   working.length?" — "+working.join(", "):"");
  $("parallel").replaceChildren(...open.map(i=>{
   const [date,role,alias,state,title,detail]=rows[i];
   const card=el("button","");
@@ -391,11 +391,17 @@ function draw(animate=true){
  if(cursor<0)return;
  const current=rows[cursor], [date,id,alias,state,title,detail,next]=current;
  // Latest reports drive the live graph even while the detail cycles through a batch.
- // Historical playback only knows assignments up to the selected event.
+ // The graph includes the full reporting instant. Detail and navigation stay per report.
+ let end=following?rows.length:cursor+1;
+ while(end<rows.length&&rows[end][0]===date)end++;
  const latest=latestByAgent(rows.length);
  $("flowTitle").textContent=following?"Command flow":"Historical command flow";
- const roster=following?latest:latestByAgent(cursor+1);
- const snapshot=assignmentSnapshot(following?rows.length:cursor+1);
+ const roster=following?latest:latestByAgent(end);
+ const snapshot=assignmentSnapshot(end);
+ const working=[...snapshot.values()].filter(i=>openTask(rows[i])&&rows[i][3]==="Working")
+   .sort((a,b)=>b-a).map(i=>rows[i][2]);
+ $("working").replaceChildren(el("strong",(following?"Latest reports":"At this time")+" · "+working.length+" working"),
+   working.length?" — "+working.join(", "):"");
  const people=[...latest.keys()].filter(a=>a!=="Lead");
  $("network").style.setProperty("--rows",people.length+1);
  $("roster").textContent=people.length+" agent"+(people.length===1?"":"s")+" + Master";
