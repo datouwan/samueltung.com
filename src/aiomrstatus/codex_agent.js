@@ -86,6 +86,8 @@ details p{padding:0 4px 14px;max-width:850px} #empty{padding:26px 0}
 #paths{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 #paths path{stroke:#92b5b1;stroke-width:1.7;fill:none}
 #paths .active{stroke:var(--teal);stroke-width:2.5}
+#paths path.selected{stroke:#773e9b;stroke-width:4}
+#paths circle.selected{fill:#773e9b}
 #paths circle{fill:#049b8b;stroke:white;stroke-width:1.5}
 .node{min-height:68px;display:flex;flex-direction:column;justify-content:center;padding:8px 12px;gap:2px}
 .node strong,.node small{flex:none;line-height:1.28;white-space:normal;overflow-wrap:anywhere;max-width:100%}
@@ -183,7 +185,7 @@ summary strong{font-size:14px}
 <div class="label">Latest plan · Task verification</div>
 <div class="row"><h2 id="scope"></h2><strong id="result" role="status"></strong></div>
 <div id="segments" aria-hidden="true"></div><div id="legend"></div>
-<small>Totals include “Earlier” tasks. Their latest status is unverified and the agent has since reported on another task.</small>
+<small>Percentages show task verification, independent of recognition accuracy. Totals include “Earlier” tasks. Their latest status is unverified and the agent has since reported on another task.</small>
 <div id="nowDesk"></div><div id="breakdown"><div id="areas"></div></div>
 </section>
 <div class="row"><h2 id="openCount">Open assignments</h2><small>Latest reports · Independent of replay</small></div>
@@ -233,7 +235,7 @@ function paths(animate=true){
  if(!box.width)return;
  const x=root.right-box.left,y=root.top-box.top+root.height/2;
  // Selection alone must never turn an idle graph into an active assignment.
- const filtered=Boolean($("filter").value);
+ const focus=$("filter").selectedOptions[0]?.dataset.agent;
  [...$("team").children].forEach((btn,j)=>{
   const rect=btn.getBoundingClientRect(),end=rect.left-box.left,cy=rect.top-box.top+rect.height/2;
   const edge=$("links").children[j].firstChild;
@@ -241,12 +243,15 @@ function paths(animate=true){
   const path=document.createElementNS(ns,"path"),mid=x+(end-x)*.28;
   path.setAttribute("d",["M",x,y,"C",mid,y,x,cy,mid,cy,"L",end,cy].join(" "));
   if(active)path.classList.add("active");
+  const selected=active && focus && edge.dataset.agent===focus;
+  if(selected)path.classList.add("selected");
   svg.append(path);
   if(!animate||!motionEnabled||reduced.matches||document.hidden)return;
-  // Keep all concurrent paths highlighted. Filtered replay follows one report.
-  if((following&&savedOnly)||!active||(filtered&&!edge.classList.contains("on")))return;
+  // The filter selects history events. Motion represents the whole snapshot.
+  if((following&&savedOnly)||!active)return;
   const dot=document.createElementNS(ns,"circle"),move=document.createElementNS(ns,"animateMotion");
-  dot.setAttribute("r",5);move.setAttribute("path",path.getAttribute("d"));
+  if(selected)dot.classList.add("selected");
+  dot.setAttribute("r",selected?7:5);move.setAttribute("path",path.getAttribute("d"));
   move.setAttribute("dur","1.8s");move.setAttribute("repeatCount","indefinite");move.setAttribute("begin","indefinite");
   if(edge.dataset.reverse==="true"){
     move.setAttribute("keyPoints","1;0");move.setAttribute("keyTimes","0;1");move.setAttribute("calcMode","linear");
@@ -337,7 +342,7 @@ function progress(){
  $("segments").replaceChildren();$("legend").replaceChildren();
  for(const [state,color] of Object.entries(colors)){
   const count=list.filter(i=>stateOf(i)===state).length;
-  if(state==="Verified")$("result").textContent=count+" of "+total+" plan tasks verified · "+Math.floor(100*count/total)+"%";
+  if(state==="Verified")$("result").textContent=Math.floor(100*count/total)+"% of plan tasks verified ("+count+"/"+total+")";
   if(!count)continue;
   const bar=el("i",""),item=el("span",count+" "+state.toLowerCase());
   bar.style.flex=count;bar.style.setProperty("--tone",color);
@@ -383,7 +388,7 @@ function progress(){
   const n=states.filter(s=>s==="Verified").length;
   track.setAttribute("role","img");track.setAttribute("aria-label",labels.join(", "));
   track.title=labels.join(", ");
-  row.append(el("strong",area),track,el("small",n+"/"+states.length+" tasks verified · "+Math.floor(100*n/states.length)+"%"));
+  row.append(el("strong",area),track,el("small",Math.floor(100*n/states.length)+"% tasks verified ("+n+"/"+states.length+")"));
   const grid=el("div","","tasks");
   const rank=i=>recent.includes(i)?1:0;
   indices.sort((a,b)=>rank(b)-rank(a)||b-a);
@@ -421,7 +426,7 @@ function draw(animate=true){
  const scope=following?(savedOnly?"Saved reports":"Latest reports"):"History · "+stamp(date);
  $("working").replaceChildren(el("strong",scope+" · "+working.length+" working"),
    working.length?" — "+working.join(", "):"",
-   $("filter").value?" · Motion follows the selected agent only":"");
+   $("filter").value?" · All open paths shown · History filtered to "+$("filter").selectedOptions[0].dataset.agent:"");
  const people=[...latest.keys()].filter(a=>a!=="Lead");
  $("network").style.setProperty("--rows",people.length+1);
  $("roster").textContent=people.length+" agent"+(people.length===1?"":"s")+" + Master";
@@ -445,6 +450,7 @@ function draw(animate=true){
    worker.classList.add("busy");
    edge.classList.add("busy");
   }
+  edge.dataset.agent=agent;
   edge.dataset.reverse=String(!!reverse);edge.disabled=i<0;
   if(r){edge.title=r[4];edge.setAttribute("aria-label",route(r)+" · "+action+" · "+r[4]);edge.onclick=()=>following?inspectLive(i):jump(i)}
   const holder=el("div","");holder.append(edge);$("links").append(holder);
