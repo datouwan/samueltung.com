@@ -201,7 +201,7 @@ summary strong{font-size:14px}
 <script>
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls="")=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
-let rows=[],cursor=-1,following=true,timer=null;
+let rows=[],cursor=-1,following=true,timer=null,savedOnly=false;
 const fmt=new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/Los_Angeles"});
 function stamp(s){return fmt.format(new Date(s))+" PT"}
 const name=id=>"Spicaato "+id;
@@ -237,14 +237,14 @@ function paths(animate=true){
  [...$("team").children].forEach((btn,j)=>{
   const rect=btn.getBoundingClientRect(),end=rect.left-box.left,cy=rect.top-box.top+rect.height/2;
   const edge=$("links").children[j].firstChild;
-  const active=edge.classList.contains("busy")&&(!filtered||edge.classList.contains("on"));
+  const active=edge.classList.contains("busy");
   const path=document.createElementNS(ns,"path"),mid=x+(end-x)*.28;
   path.setAttribute("d",["M",x,y,"C",mid,y,x,cy,mid,cy,"L",end,cy].join(" "));
   if(active)path.classList.add("active");
   svg.append(path);
   if(!animate||!motionEnabled||reduced.matches||document.hidden)return;
-  // Explicit single-agent replay traces the selected report, including its return.
-  if(!active&&!(filtered&&timer&&edge.classList.contains("on")))return;
+  // Keep all concurrent paths highlighted. Filtered replay follows one report.
+  if((following&&savedOnly)||!active||(filtered&&!edge.classList.contains("on")))return;
   const dot=document.createElementNS(ns,"circle"),move=document.createElementNS(ns,"animateMotion");
   dot.setAttribute("r",5);move.setAttribute("path",path.getAttribute("d"));
   move.setAttribute("dur","1.8s");move.setAttribute("repeatCount","indefinite");move.setAttribute("begin","indefinite");
@@ -261,14 +261,31 @@ function latestByAgent(end){
  for(let i=0;i<end;i++)latest.set(rows[i][2],i);
  return latest;
 }
+// A repeated cycle tag on distinct simultaneous jobs cannot identify one handoff.
+// Fall back to the documented owner + title key for that tag within this plan.
+function sharedTags(end){
+ const shared=new Set(),batch=new Map();
+ for(let i=0;i<end;i++){
+  const [date,role,agent,state,title]=rows[i];
+  if(i && date!==rows[i-1][0])batch.clear();
+  if(role==="Master"&&title.startsWith("Plan · ")){shared.clear();batch.clear()}
+  if(role==="Master"||state!=="Working")continue;
+  const id=taskId(title);
+  if(!id||!/^\\d+$/.test(id))continue;
+  const other=batch.get(id);
+  if(other&&other[2]!==agent&&other[4]!==title)shared.add(id);
+  batch.set(id,rows[i]);
+ }
+ return shared;
+}
 // Resolve handoffs only through the visible instant, never using future reports.
 function assignmentSnapshot(end){
- const latest=new Map(),owners=new Map();
+ const latest=new Map(),owners=new Map(),shared=sharedTags(end);
  for(let i=0;i<end;i++){
   const [,role,agent,,title]=rows[i];
   if(role==="Master"&&title.startsWith("Plan · ")){latest.clear();owners.clear()}
   const id=role!=="Master"&&taskId(title);
-  if(id){
+  if(id&&!shared.has(id)){
    const prior=owners.get(id);
    if(prior!==undefined&&latest.get(rows[prior][2])===prior)latest.delete(rows[prior][2]);
    owners.set(id,i);
@@ -290,11 +307,11 @@ function category(title){
 }
 function progress(){
  const start=rows.findLastIndex(r=>r[1]==="Master"&&r[4].startsWith("Plan · "));
- const tasks=new Map();
+ const tasks=new Map(),shared=sharedTags(rows.length);
  if(start>=0)for(let i=start+1;i<rows.length;i++){
   const [,,owner,,title]=rows[i];
   const id=taskId(title);
-  if(rows[i][1]!=="Master")tasks.set(id?"id:"+id:owner+"|"+title,i);
+  if(rows[i][1]!=="Master")tasks.set(id&&!shared.has(id)?"id:"+id:owner+"|"+title,i);
  }
  $("progress").hidden=!tasks.size;
  if(!tasks.size)return;
@@ -311,9 +328,9 @@ function progress(){
  if(current>start&&["Assigned","Working","Review","Blocked"].includes(rows[current][3]))live.unshift(current);
  for(const i of live){
   if(i===last)continue;
-  const [,,agent,state,title]=rows[i];
+  const [date,,agent,state,title]=rows[i];
   const line=el("div","");
-  line.append(el("strong",agent+" · "+state+" · "),document.createTextNode(title));
+  line.append(el("strong",agent+" · "+state+" · "),document.createTextNode(title+" · "+stamp(date)));
   $("nowDesk").append(line);
  }
  const colors={Verified:"#01756a",Review:"#db9828",Working:"#4279b0",Assigned:"#a5b8ce",Blocked:"#c35348",Paused:"#888991",Earlier:"#cbd3d9"};
@@ -341,7 +358,7 @@ function progress(){
  container.dataset.plan=plan;
  function taskCard(i){
   const [date,,alias,state,title,detail]=rows[i];
-  const button=el("button","");button.dataset.task=alias+"|"+title;button.title=detail;button.dataset.focusKey="task:"+(title.match(/ #([a-zA-Z0-9_-]+)$/)?.[1]||button.dataset.task);
+  const button=el("button","");button.dataset.task=alias+"|"+title;button.title=detail;button.dataset.focusKey="task:"+(shared.has(taskId(title))?button.dataset.task:taskId(title)||button.dataset.task);
   button.append(el("span",title),el("span",stateOf(i),"badge "+stateOf(i)),el("small",alias+" · "+(stateOf(i)==="Earlier"?state+" · ":"")+stamp(date)));
   button.onclick=()=>{
    inspectLive(i);
@@ -401,8 +418,10 @@ function draw(animate=true){
  const snapshot=assignmentSnapshot(end);
  const working=[...snapshot.values()].filter(i=>openTask(rows[i])&&rows[i][3]==="Working")
    .sort((a,b)=>b-a).map(i=>rows[i][2]);
- $("working").replaceChildren(el("strong",(following?"Latest reports":"At this time")+" · "+working.length+" working"),
-   working.length?" — "+working.join(", "):"");
+ const scope=following?(savedOnly?"Saved reports":"Latest reports"):"History · "+stamp(date);
+ $("working").replaceChildren(el("strong",scope+" · "+working.length+" working"),
+   working.length?" — "+working.join(", "):"",
+   $("filter").value?" · Motion follows the selected agent only":"");
  const people=[...latest.keys()].filter(a=>a!=="Lead");
  $("network").style.setProperty("--rows",people.length+1);
  $("roster").textContent=people.length+" agent"+(people.length===1?"":"s")+" + Master";
@@ -440,7 +459,7 @@ function draw(animate=true){
  const recent=following&&cursor<rows.length-1;
  const pinned=following&&inspecting;
  const refocus=$("detail").contains(document.activeElement);
- $("when").textContent=(pinned?"Selected report · ":recent?"Recent update · ":following?"Latest · ":"History · ")+stamp(date);
+ $("when").textContent=(pinned?"Selected report · ":recent?"Recent update · ":following?(savedOnly?"Saved · ":"Latest · "):"History · ")+stamp(date);
  const top=el("div","","row");
  top.append(el("h2",title),el("span",state,"badge "+state));
  const cols=el("div","","cols");
@@ -544,6 +563,11 @@ async function refresh(){
   const res=await fetch("/ai-omr/agent/feed",{cache:"no-store",signal:AbortSignal.timeout(12000)});
   if(!res.ok)throw Error();
   const data=await res.json();
+  // An unavailable feed or an older snapshot cannot establish current activity.
+  if(!Array.isArray(data) || (rows.length && (!data.length || data.at(-1)[0]<rows.at(-1)[0] ||
+     (data.length<rows.length && data.every((r,i)=>JSON.stringify(r)===JSON.stringify(rows[i]))))))throw Error();
+  const recovered=savedOnly;
+  savedOnly=false;
   if(data.length && JSON.stringify(rows)!==JSON.stringify(data)){
     const saved=JSON.stringify(rows[cursor]);
     const active=document.activeElement;
@@ -569,10 +593,14 @@ async function refresh(){
       const restored=$("history").querySelector('[data-index="'+focusIndex+'"]');
       (restored?.querySelector(active.matches("button")?"button":"summary")||$("live")).focus({preventScroll:true});
     }
-  }
+  }else if(recovered&&following)draw();
   $("board").hidden=!rows.length;$("empty").hidden=!!rows.length;
   $("sync").textContent=(rows.length?"Last report "+stamp(rows.at(-1)[0])+" · ":"")+"Published reports · Updates every 30 seconds";
- }catch{$("sync").textContent="Couldn’t refresh. "+(rows.length?"Showing saved reports.":"Check your sign-in and try again.")}
+ }catch{
+  savedOnly=true;
+  if(following&&rows.length){pause();if(!inspecting)cursor=rows.length-1;draw(false)}
+  $("sync").textContent="Couldn’t refresh. "+(rows.length?"Showing saved reports through "+stamp(rows.at(-1)[0]):"Check your sign-in and try again.");
+ }
  finally{$("refresh").disabled=false}
 }
 $("refresh").onclick=refresh;refresh();
