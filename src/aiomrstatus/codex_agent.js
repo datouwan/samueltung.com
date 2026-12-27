@@ -180,9 +180,10 @@ summary strong{font-size:14px}
 <p id="empty" hidden>No assignments reported yet.</p>
 <div id="board" hidden>
 <section id="progress" hidden aria-labelledby="scope">
-<div class="label">Latest improvement progress</div>
+<div class="label">Latest plan · Task verification</div>
 <div class="row"><h2 id="scope"></h2><strong id="result" role="status"></strong></div>
 <div id="segments" aria-hidden="true"></div><div id="legend"></div>
+<small>Totals include “Earlier” tasks. Their latest status is unverified and the agent has since reported on another task.</small>
 <div id="nowDesk"></div><div id="breakdown"><div id="areas"></div></div>
 </section>
 <div class="row"><h2 id="openCount">Open assignments</h2><small>Latest reports · Independent of replay</small></div>
@@ -319,7 +320,7 @@ function progress(){
  $("segments").replaceChildren();$("legend").replaceChildren();
  for(const [state,color] of Object.entries(colors)){
   const count=list.filter(i=>stateOf(i)===state).length;
-  if(state==="Verified")$("result").textContent=count+" of "+total+" tasks verified · "+Math.floor(100*count/total)+"%";
+  if(state==="Verified")$("result").textContent=count+" of "+total+" plan tasks verified · "+Math.floor(100*count/total)+"%";
   if(!count)continue;
   const bar=el("i",""),item=el("span",count+" "+state.toLowerCase());
   bar.style.flex=count;bar.style.setProperty("--tone",color);
@@ -365,7 +366,7 @@ function progress(){
   const n=states.filter(s=>s==="Verified").length;
   track.setAttribute("role","img");track.setAttribute("aria-label",labels.join(", "));
   track.title=labels.join(", ");
-  row.append(el("strong",area),track,el("small",n+"/"+states.length+" verified · "+Math.floor(100*n/states.length)+"%"));
+  row.append(el("strong",area),track,el("small",n+"/"+states.length+" tasks verified · "+Math.floor(100*n/states.length)+"%"));
   const grid=el("div","","tasks");
   const rank=i=>recent.includes(i)?1:0;
   indices.sort((a,b)=>rank(b)-rank(a)||b-a);
