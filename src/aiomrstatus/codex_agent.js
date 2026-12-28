@@ -1,3 +1,4 @@
+import {collectionPanel} from "./codex_collection.js";
 // Only reviewed, human-readable updates. No command execution or access to local logs.
 const key = "ai-omr:agents:v1";
 const headers = {
@@ -59,7 +60,7 @@ h2{font-size:19px;font-weight:600}small,.muted,time{font-size:13px;color:var(--f
 button,select{cursor:pointer;background:white;border:1px solid var(--border);color:inherit;padding:10px 14px;border-radius:9px;font:inherit}
 button:focus-visible,select:focus-visible{outline:3px solid #159b96;outline-offset:3px}
 button:hover{border-color:var(--teal)}
-#sync{margin:8px 0 26px} .tools{gap:9px}
+#sync{margin:8px 0 18px} #sync strong{color:#855700} #latestActivity{margin-bottom:8px} .tools{gap:9px}
 .map{padding:24px;background:radial-gradient(#c5d7d450 1px,transparent 1px) 0 0/16px 16px,#e9efeb;border:1px solid var(--border);border-radius:18px}
 .node{display:block;padding:17px 18px;text-align:left;width:100%;position:relative;box-shadow:0 2px 3px #1231}
 .node[aria-pressed=true]{box-shadow:0 0 0 2px var(--teal)}
@@ -147,6 +148,7 @@ summary strong{font-size:14px}
  .node,#links>div{min-height:78px}
  .edge span{max-width:18vw}
 }
+#currentTeam a{display:block;color:var(--teal);text-decoration:underline;padding:8px 0;overflow-wrap:anywhere}
 #parallel{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:8px;margin:8px 0 18px}
 #parallel button{display:grid;text-align:left;gap:3px;white-space:normal;overflow-wrap:anywhere;min-width:0;padding:10px 13px;border-radius:12px;border-left:3px solid var(--teal)}
 #parallel strong{color:var(--teal)}
@@ -174,6 +176,19 @@ summary strong{font-size:14px}
 #breakdown button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;text-align:left;gap:2px 8px;font-size:14px;overflow-wrap:anywhere}
 #breakdown button small{grid-column:1/-1}
 @media(max-width:480px){#progress{padding:14px}#progress .row{gap:5px}}
+#collection{background:#fff;border:1px solid var(--border);border-radius:16px;padding:18px 20px;margin-bottom:18px}
+#goalResult,.goalStatus{color:var(--teal);font-weight:650}
+#goalBars{display:flex;gap:5px;margin:12px 0 7px}
+.goalTile{height:10px;border-radius:4px;background:#e3e9e9;flex:1}
+.goalTile.checked{background:#69b9b3}.goalTile.done{background:#00605c}
+#goalNote{background:#e9f5f3;color:#164c4c;font-size:14px;padding:10px 12px;margin:12px 0;border-radius:8px}
+#goalGroups summary{grid-template-columns:1fr auto 16px;padding:8px 0;gap:8px}
+#goalGroups summary:after{grid-column:3;grid-row:1}
+#goalGroups article{background:var(--paper);border-radius:9px;margin-bottom:10px;padding:12px;font-size:14px;overflow-wrap:anywhere}
+#goalGroups article .row{gap:4px}#goalGroups article>small{display:block;margin:4px 0}
+#goalStats{display:block;font-weight:600;margin-bottom:4px}
+#goalHelp{display:block;margin:0 0 12px}
+@media(max-width:540px){#collection{padding:14px}#collection .row{gap:4px}#goalGroups summary small{grid-column:1/3;grid-row:2}#goalGroups summary{gap:0}}
 </style>
 <header><nav><div class="brand"><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="#86ded2" stroke-width="3" stroke-linecap="round"><path d="M3 15v5M9 9v16M15 4v23M21 8v14M27 12v4"/></svg>Spiccato Studio</div><a href="/ai-omr/codex-status">OMR milestones ↗</a></nav></header>
 <main>
@@ -181,17 +196,29 @@ summary strong{font-size:14px}
 <p class="muted" id="sync" role="status">Loading reports…</p>
 <p id="empty" hidden>No assignments reported yet.</p>
 <div id="board" hidden>
-<section id="progress" hidden aria-labelledby="scope">
-<div class="label">Latest plan · Task verification</div>
-<div class="row"><h2 id="scope"></h2><strong id="result" role="status"></strong></div>
-<div id="segments" aria-hidden="true"></div><div id="legend"></div>
-<small>Percentages show task verification, independent of recognition accuracy. Totals include “Earlier” tasks. Their latest status is unverified and the agent has since reported on another task.</small>
-<div id="nowDesk"></div><div id="breakdown"><div id="areas"></div></div>
+<section id="collection" aria-labelledby="goalTitle">
+<div class="label">Overall goal · Reference collection</div>
+<div class="row"><h2 id="goalTitle">100% notation and playback accuracy</h2><strong id="goalResult"></strong></div>
+<div id="goalBars" aria-hidden="true"></div>
+<strong id="goalSummary"></strong>
+<div id="goalNote"></div>
+<small id="goalStats"></small>
+<small id="goalHelp">Local reader replay · Dec 28 baseline. Clear means no review flag. A visual review records a completed check, including earlier builds. Full verification requires matching notation and synchronized playback with no unresolved errors. Expand a group for details.</small>
+<div id="goalGroups"></div>
 </section>
+<p id="latestActivity" role="status"></p>
 <div class="row"><h2 id="openCount">Open assignments</h2><small>Latest reports · Independent of replay</small></div>
 <div id="parallel" aria-labelledby="openCount"></div>
+<section id="progress" hidden aria-labelledby="scope">
+<div class="label">Current task · Latest plan only</div>
+<div class="row"><h2 id="scope"></h2><strong id="result" role="status"></strong></div>
+<div id="segments" aria-hidden="true"></div><div id="legend"></div>
+<small>This percentage resets with each plan and counts verified helper tasks. Recognition accuracy is measured separately. Totals include “Earlier” tasks awaiting verification. Replay changes only the graph and report detail.</small>
+<div id="nowDesk"></div><div id="breakdown"><div id="areas"></div></div>
+</section>
 <section class="map" aria-label="Command flow">
 <div class="row"><div><h2 id="flowTitle">Command flow</h2><small id="roster"></small></div><div class="tools"><button id="motion">Pause motion</button><button id="live">Latest</button></div></div>
+<p id="currentTeam" hidden><a href="#openCount"></a></p>
 <div id="network"><svg id="paths" aria-hidden="true"></svg><div id="root"></div><div id="links"></div><div id="team"></div></div>
 <div id="transport"><button id="play">Replay</button><button id="back" aria-label="Previous event">‹</button><input type="range" id="seek" min="0" value="0" aria-label="History position"><button id="next" aria-label="Next event">›</button><output id="count"></output></div>
 <div class="row caption"><span id="when"></span><select id="filter" aria-label="Filter history by agent"></select></div>
@@ -342,7 +369,7 @@ function progress(){
  $("segments").replaceChildren();$("legend").replaceChildren();
  for(const [state,color] of Object.entries(colors)){
   const count=list.filter(i=>stateOf(i)===state).length;
-  if(state==="Verified")$("result").textContent=Math.floor(100*count/total)+"% of plan tasks verified ("+count+"/"+total+")";
+  if(state==="Verified")$("result").textContent=Math.floor(100*count/total)+"% of helper tasks verified ("+count+"/"+total+")";
   if(!count)continue;
   const bar=el("i",""),item=el("span",count+" "+state.toLowerCase());
   bar.style.flex=count;bar.style.setProperty("--tone",color);
@@ -398,6 +425,11 @@ function progress(){
  }));
  if(focused)[...container.querySelectorAll("[data-focus-key]")].find(b=>b.dataset.focusKey===focused)?.focus({preventScroll:true});
 }
+function activity(snapshot){
+ const helpers=[...snapshot.values()].filter(i=>openTask(rows[i])&&rows[i][3]==="Working");
+ const master=[...snapshot.values()].find(i=>rows[i][1]==="Master");
+ return {helpers,summary:"Helpers · "+helpers.length+" working · Master · "+(rows[master]?.[3]||"No report")};
+}
 function parallel(){
  progress();
  const open=[...assignmentSnapshot(rows.length).values()].filter(i=>openTask(rows[i])).sort((a,b)=>b-a);
@@ -419,12 +451,14 @@ function draw(animate=true){
  while(end<rows.length&&rows[end][0]===date)end++;
  const latest=latestByAgent(rows.length);
  $("flowTitle").textContent=following?"Command flow":"Historical command flow";
+ $("currentTeam").hidden=following;
  const roster=following?latest:latestByAgent(end);
  const snapshot=assignmentSnapshot(end);
- const working=[...snapshot.values()].filter(i=>openTask(rows[i])&&rows[i][3]==="Working")
+ const {helpers,summary}=activity(snapshot);
+ const working=helpers
    .sort((a,b)=>b-a).map(i=>rows[i][2]);
  const scope=following?(savedOnly?"Saved reports":"Latest reports"):"History · "+stamp(date);
- $("working").replaceChildren(el("strong",scope+" · "+working.length+" working"),
+ $("working").replaceChildren(el("strong",scope+" · "+summary),
    working.length?" — "+working.join(", "):"",
    $("filter").value?" · All open paths shown · History filtered to "+$("filter").selectedOptions[0].dataset.agent:"");
  const people=[...latest.keys()].filter(a=>a!=="Lead");
@@ -472,7 +506,7 @@ function draw(animate=true){
  for(const [label,text] of [[state==="Verified"?"Validation":"Report",detail],["Next step",next]]){
   const block=el("div","");block.append(el("div",label,"label"),el("p",text));cols.append(block);
  }
- $("detail").replaceChildren(el("div",(pinned?"Selected report · ":recent?"Recent update · ":"")+route(current)+" · "+alias+(current[7]?" · "+current[7]:""),"label"),top,cols);
+ $("detail").replaceChildren(el("div",(pinned?"Selected report · ":recent?"Recent update · ":following?(savedOnly?"Saved report · ":"Latest report · "):"Historical report · ")+route(current)+" · "+alias+(current[7]?" · "+current[7]:""),"label"),top,cols);
  if(refocus){
   const heading=top.querySelector("h2");heading.tabIndex=-1;heading.focus({preventScroll:true});
  }
@@ -562,6 +596,23 @@ document.addEventListener("visibilitychange",()=>{
   refresh();
  }
 });
+function reportStatus(){
+ const sync=$("sync");
+ if(!rows.length){
+  sync.textContent=savedOnly?"Couldn’t refresh. Check your sign-in and try again.":"No reports yet · Checking every 30 seconds";
+  return;
+ }
+ const last=rows.at(-1)[0],minutes=Math.max(0,Math.floor((Date.now()-Date.parse(last))/60000));
+ const age=minutes<1?"under a minute ago":minutes<60?minutes+" min ago":Math.floor(minutes/60)+" h "+minutes%60+" min ago";
+ sync.replaceChildren();
+ if(savedOnly||minutes>=5)sync.append(el("strong",savedOnly?"Refresh failed · Saved snapshot · ":"No new reports for 5+ min · "));
+ sync.append(rows.length.toLocaleString("en-US")+" reports · Last report "+age+" ("+stamp(last)+") · Checking every 30 seconds");
+ const {helpers,summary}=activity(assignmentSnapshot(rows.length));
+ $("currentTeam").querySelector("a").textContent=(savedOnly?"Saved reports":"Latest reports")+
+  " · "+helpers.length+" working"+(helpers.length?" · "+helpers.map(i=>rows[i][2]).join(", "):"")+" · View assignments";
+ $("latestActivity").textContent=(savedOnly?"Saved reports":"Latest reports")+" · "+summary+
+  (helpers.length?" · Working helpers · "+helpers.map(i=>rows[i][2]).join(", "):"");
+}
 async function refresh(){
  if($("refresh").disabled)return;
  $("refresh").disabled=true;
@@ -581,7 +632,7 @@ async function refresh(){
     const focusRow=item?JSON.stringify(rows[Number(item.dataset.index)]):null;
     if(visible>batchSize)visible+=Math.max(0,data.length-rows.length);
     const first=rows.length&&data.length>rows.length&&rows.every((r,i)=>JSON.stringify(r)===JSON.stringify(data[i]))?rows.length:data.length-1;
-    rows=data;parallel();
+    rows=data;parallel();(${collectionPanel})(rows,$,el);
     const filter=$("filter"),prev=filter.value;
     filter.replaceChildren(new Option("All agents",""),...[...latestByAgent(rows.length)].map(([agent,i])=>{
      const option=new Option(agent+" · "+rows[i][1],rows.find(r=>r[2]===agent)[1]);
@@ -601,13 +652,11 @@ async function refresh(){
     }
   }else if(recovered&&following)draw();
   $("board").hidden=!rows.length;$("empty").hidden=!!rows.length;
-  $("sync").textContent=(rows.length?"Last report "+stamp(rows.at(-1)[0])+" · ":"")+"Published reports · Updates every 30 seconds";
  }catch{
   savedOnly=true;
   if(following&&rows.length){pause();if(!inspecting)cursor=rows.length-1;draw(false)}
-  $("sync").textContent="Couldn’t refresh. "+(rows.length?"Showing saved reports through "+stamp(rows.at(-1)[0]):"Check your sign-in and try again.");
  }
- finally{$("refresh").disabled=false}
+ finally{$("refresh").disabled=false;reportStatus()}
 }
 $("refresh").onclick=refresh;refresh();
 setInterval(()=>{if(!document.hidden)refresh()},30000);
