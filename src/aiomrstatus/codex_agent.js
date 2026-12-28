@@ -1,3 +1,4 @@
+import {faces} from "./codex_faces.js";
 import {collectionPanel} from "./codex_collection.js";
 // Only reviewed, human-readable updates. No command execution or access to local logs.
 const key = "ai-omr:agents:v1";
@@ -189,7 +190,19 @@ summary strong{font-size:14px}
 #goalStats{display:block;font-weight:600;margin-bottom:4px}
 #goalHelp{display:block;margin:0 0 12px}
 @media(max-width:540px){#collection{padding:14px}#collection .row{gap:4px}#goalGroups summary small{grid-column:1/3;grid-row:2}#goalGroups summary{gap:0}}
+.face{display:block;flex:none;width:44px;height:44px;border-radius:50%;overflow:hidden;pointer-events:none}
+#root .face{width:56px;height:56px}
+.node:has(.face){padding-left:66px;position:relative}
+.node .face{position:absolute;left:11px;top:50%;transform:translateY(-50%)}
+#root .node{padding-left:78px}
+#parallel strong{display:flex;align-items:center;gap:9px}
+#parallel .face{width:32px;height:32px}
+@media(max-width:740px){
+ #root .node,.node:has(.face){padding-left:6px;align-items:center;text-align:center}
+ .node .face,#root .face{position:static;transform:none;width:32px;height:32px;margin:1px auto 3px}
+}
 </style>
+${faces}
 <header><nav><div class="brand"><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="#86ded2" stroke-width="3" stroke-linecap="round"><path d="M3 15v5M9 9v16M15 4v23M21 8v14M27 12v4"/></svg>Spiccato Studio</div><a href="/ai-omr/codex-status">OMR milestones ↗</a></nav></header>
 <main>
 <div class="row"><h1>Agent desk</h1><button id="refresh">↻ &nbsp;Refresh</button></div>
@@ -241,9 +254,16 @@ function route(r){
  if(id==="Master")return "Master → Record";
  return state==="Assigned"||state==="Verified"?"Master → "+id:id+" → Master";
 }
+function portrait(parent,alias){
+ if(!/^[A-Za-z]+$/.test(alias)||!document.getElementById("face-"+alias))return;
+ const svg=document.createElementNS(ns,"svg"),use=document.createElementNS(ns,"use");
+ svg.setAttribute("class","face");svg.setAttribute("viewBox","0 0 64 64");svg.setAttribute("aria-hidden","true");
+ use.setAttribute("href","#face-"+alias);svg.append(use);parent.prepend(svg);
+}
 function node(id,alias,state,i,roleIndex=i){
  const b=el("button","","node");
  b.append(el("strong",id),el("small",alias+" · "+state));
+ portrait(b,alias);
  const tier=id==="Record"?"":rows[roleIndex]?.[7];
  if(tier)b.append(el("small",tier,"tier"));
  b.setAttribute("aria-label",[id,alias,state,tier].filter(Boolean).join(" "));
@@ -438,6 +458,7 @@ function parallel(){
   const [date,role,alias,state,title,detail]=rows[i];
   const card=el("button","");
   card.append(el("strong",alias+" · "+state),el("span",title),el("small",role+" · "+stamp(date)));
+  portrait(card.firstElementChild,alias);
   card.title=detail;card.onclick=()=>{inspectLive(i);$("detail").scrollIntoView({block:"center"})};
   return card;
  }));
