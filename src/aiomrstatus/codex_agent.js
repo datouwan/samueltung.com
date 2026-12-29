@@ -447,9 +447,15 @@ function progress(){
   indices.sort((a,b)=>rank(b)-rank(a)||b-a);
   if(area==="Mazurka No. 2"){
    piece.hidden=false;
-   const latestTask=rows[indices[0]];
-   piece.replaceChildren(el("strong",area+" · "+n+"/"+indices.length+" helper tasks verified"),
-    el("small",latestTask[3]+" · "+latestTask[4].split(" · ").slice(1).join(" · ").split(" #")[0]+" · View tasks ↓"));
+   const reports=rows.slice(start+1).filter(r=>r[1]==="Master"&&category(r[4])===area);
+   const result=reports.findLast(r=>r[3]==="Verified");
+   const update=reports.at(-1)||rows[indices[0]];
+   const topic=update[4].split(" · ").slice(1).join(" · ").split(" #")[0];
+   piece.replaceChildren(el("strong",area+" · "+topic),
+    el("small",update[3]+" · "+stamp(update[0])+" · "+update[5]));
+   if(result&&result!==update)piece.append(el("small","Last verified · "+result[5]));
+   piece.append(el("small","Next · "+update[6]),
+    el("small",n+"/"+indices.length+" helper tasks verified · View tasks ↓"));
    piece.onclick=()=>{
     group.open=true;
     row.focus({preventScroll:true});
