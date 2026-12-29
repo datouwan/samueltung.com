@@ -177,6 +177,8 @@ summary strong{font-size:14px}
 #breakdown button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;text-align:left;gap:2px 8px;font-size:14px;overflow-wrap:anywhere}
 #breakdown button small{grid-column:1/-1}
 @media(max-width:480px){#progress{padding:14px}#progress .row{gap:5px}}
+#pieceTask{width:100%;text-align:left;white-space:normal;padding:12px 18px;margin-bottom:14px;background:#e9f5f3;color:#164c4c;border:1px solid #abd6ce;border-radius:14px}
+#pieceTask small{display:block;margin-top:4px}
 #collection{background:#fff;border:1px solid var(--border);border-radius:16px;padding:18px 20px;margin-bottom:18px}
 #goalResult,.goalStatus{color:var(--teal);font-weight:650}
 #goalBars{display:flex;gap:5px;margin:12px 0 7px}
@@ -209,6 +211,7 @@ ${faces}
 <p class="muted" id="sync" role="status">Loading reports…</p>
 <p id="empty" hidden>No assignments reported yet.</p>
 <div id="board" hidden>
+<button id="pieceTask" hidden aria-controls="areas"></button>
 <section id="collection" aria-labelledby="goalTitle">
 <div class="label">Overall goal · Reference collection</div>
 <div class="row"><h2 id="goalTitle">100% notation and playback accuracy</h2><strong id="goalResult"></strong></div>
@@ -350,6 +353,7 @@ const openTask=r=>r&&r[1]!=="Master"&&["Assigned","Working"].includes(r[3]);
 // A plan starts a new scope. Repeated reports and handoffs update the same task.
 function category(title){
  const name=title.split(" · ")[0];
+ if(name==="Mazurka No. 2")return name;
  if(["Piano","Violin","Quartet","Violin and piano","Agent Desk"].includes(name))return name;
  if(/playback|legato|gain|volume|dynamic|seeking|sustain|replay|scheduler|swift|starting on/i.test(title))return "Playback";
  if(/edit|undo|correction|journal/i.test(title))return "Editor";
@@ -365,6 +369,8 @@ function progress(){
   const id=taskId(title);
   if(rows[i][1]!=="Master")tasks.set(id&&!shared.has(id)?"id:"+id:owner+"|"+title,i);
  }
+ const piece=$("pieceTask");
+ piece.hidden=true;
  $("progress").hidden=!tasks.size;
  if(!tasks.size)return;
  const list=[...tasks.values()],total=list.length;
@@ -439,6 +445,17 @@ function progress(){
   const grid=el("div","","tasks");
   const rank=i=>recent.includes(i)?1:0;
   indices.sort((a,b)=>rank(b)-rank(a)||b-a);
+  if(area==="Mazurka No. 2"){
+   piece.hidden=false;
+   const latestTask=rows[indices[0]];
+   piece.replaceChildren(el("strong",area+" · "+n+"/"+indices.length+" helper tasks verified"),
+    el("small",latestTask[3]+" · "+latestTask[4].split(" · ").slice(1).join(" · ").split(" #")[0]+" · View tasks ↓"));
+   piece.onclick=()=>{
+    group.open=true;
+    row.focus({preventScroll:true});
+    group.scrollIntoView({block:"start"});
+   };
+  }
   grid.append(...indices.map(taskCard));
   group.append(row,grid);
   return group;
