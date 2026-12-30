@@ -1,4 +1,4 @@
-import {plan,planCss,planScript} from "./codex_plan.js";
+import {plan,planCss,planScript,notagenProgress} from "./codex_plan.js";
 import {faces} from "./codex_faces.js";
 import {collectionPanel} from "./codex_collection.js";
 // Only reviewed, human-readable updates. No command execution or access to local logs.
@@ -226,6 +226,7 @@ ${plan}
 <small id="goalHelp">Local reader replay · latest reviewed counts. Clear means no review flag. A visual review records a completed check, including earlier builds. Full verification requires matching notation and synchronized playback with no unresolved errors. Expand a group for details.</small>
 <div id="goalGroups"></div>
 </section>
+${notagenProgress("notagenOverview")}
 <p id="latestActivity" role="status"></p>
 <div class="row"><h2 id="openCount">Open assignments</h2><small>Latest reports · Independent of replay</small></div>
 <div id="parallel" aria-labelledby="openCount"></div>
@@ -358,7 +359,7 @@ const openTask=r=>r&&r[1]!=="Master"&&["Assigned","Working"].includes(r[3]);
 function category(title){
  const name=title.split(" · ")[0];
  if(name==="Mazurka No. 2")return name;
- if(["Piano","Violin","Quartet","Violin and piano","Agent Desk"].includes(name))return name;
+ if(["Piano","Violin","Quartet","Violin and piano","Agent Desk","NotaGen-X"].includes(name))return name;
  if(/playback|legato|gain|volume|dynamic|seeking|sustain|replay|scheduler|swift|starting on/i.test(title))return "Playback";
  if(/edit|undo|correction|journal/i.test(title))return "Editor";
  if(/review|audit|check|validat|test|regression|control|protect|safeguard|safety|independent|archive|release|integration|verification/i.test(title))return "Quality & release";
