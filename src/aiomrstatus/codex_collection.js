@@ -42,7 +42,7 @@ export const collectionPanel = String.raw`function(rows, $, el) {
    return tile;
  }));
  $("goalNote").textContent=done===count?"All eight pieces verified.":active&&!active.done?"Focus · "+active.name+" — "+active.note:"Verification in progress";
- $("goalStats").textContent=sum("pages")+" pages · "+sum("total").toLocaleString("en-US")+" measures · "+ratio(sum("clear"),sum("total"))+" clear · "+sum("red")+" red · "+sum("yellow")+" yellow";
+ $("goalStats").textContent=sum("pages")+" pages · "+sum("total").toLocaleString("en-US")+" measures · "+(100*sum("clear")/sum("total")).toFixed(2)+"% clear · "+sum("red")+" red · "+sum("yellow")+" yellow";
  const holder=$("goalGroups");
  const prior=new Set([...holder.querySelectorAll("details[open]")].map(n=>n.dataset.group));
  const selected=document.activeElement?.parentElement?.dataset.group;

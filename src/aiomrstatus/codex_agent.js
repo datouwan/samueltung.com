@@ -1,3 +1,4 @@
+import {plan,planCss,planScript} from "./codex_plan.js";
 import {faces} from "./codex_faces.js";
 import {collectionPanel} from "./codex_collection.js";
 // Only reviewed, human-readable updates. No command execution or access to local logs.
@@ -203,12 +204,15 @@ summary strong{font-size:14px}
  #root .node,.node:has(.face){padding-left:6px;align-items:center;text-align:center}
  .node .face,#root .face{position:static;transform:none;width:32px;height:32px;margin:1px auto 3px}
 }
+${planCss}
 </style>
 ${faces}
 <header><nav><div class="brand"><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="#86ded2" stroke-width="3" stroke-linecap="round"><path d="M3 15v5M9 9v16M15 4v23M21 8v14M27 12v4"/></svg>Spiccato Studio</div><a href="/ai-omr/codex-status">OMR milestones ↗</a></nav></header>
 <main>
 <div class="row"><h1>Agent desk</h1><button id="refresh">↻ &nbsp;Refresh</button></div>
 <p class="muted" id="sync" role="status">Loading reports…</p>
+${plan}
+<div id="overview" role="tabpanel" aria-labelledby="overviewTab" tabindex="0">
 <p id="empty" hidden>No assignments reported yet.</p>
 <div id="board" hidden>
 <button id="pieceTask" hidden aria-controls="areas"></button>
@@ -219,7 +223,7 @@ ${faces}
 <strong id="goalSummary"></strong>
 <div id="goalNote"></div>
 <small id="goalStats"></small>
-<small id="goalHelp">Local reader replay · Dec 28 baseline. Clear means no review flag. A visual review records a completed check, including earlier builds. Full verification requires matching notation and synchronized playback with no unresolved errors. Expand a group for details.</small>
+<small id="goalHelp">Local reader replay · latest reviewed counts. Clear means no review flag. A visual review records a completed check, including earlier builds. Full verification requires matching notation and synchronized playback with no unresolved errors. Expand a group for details.</small>
 <div id="goalGroups"></div>
 </section>
 <p id="latestActivity" role="status"></p>
@@ -242,7 +246,7 @@ ${faces}
 </section>
 <section id="detail" aria-live="polite"></section>
 <div class="row log"><h2>Activity</h2><small>Select an event to show its path</small></div>
-<section id="history"></section><button id="older" hidden>Show older events</button></div></main>
+<section id="history"></section><button id="older" hidden>Show older events</button></div></div></main>
 <script>
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls="")=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
@@ -676,7 +680,7 @@ async function refresh(){
     const focusRow=item?JSON.stringify(rows[Number(item.dataset.index)]):null;
     if(visible>batchSize)visible+=Math.max(0,data.length-rows.length);
     const first=rows.length&&data.length>rows.length&&rows.every((r,i)=>JSON.stringify(r)===JSON.stringify(data[i]))?rows.length:data.length-1;
-    rows=data;parallel();(${collectionPanel})(rows,$,el);
+    rows=data;parallel();(${collectionPanel})(rows,$,el);renderPlan();
     const filter=$("filter"),prev=filter.value;
     filter.replaceChildren(new Option("All agents",""),...[...latestByAgent(rows.length)].map(([agent,i])=>{
      const option=new Option(agent+" · "+rows[i][1],rows.find(r=>r[2]===agent)[1]);
@@ -702,6 +706,7 @@ async function refresh(){
  }
  finally{$("refresh").disabled=false;reportStatus()}
 }
+${planScript}
 $("refresh").onclick=refresh;refresh();
 setInterval(()=>{if(!document.hidden)refresh()},30000);
 </script></html>`;
